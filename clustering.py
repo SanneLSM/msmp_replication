@@ -20,15 +20,15 @@ import numpy as np
 def cluster_sweep(edges, dists, epsilons, labels=None):
     """Run the clustering once and report results for every epsilon.
 
-    edges   : list of (i, j) pairs with finite dissimilarity
-    dists   : array of their dissimilarities
+    edges   : list of (i, j) pairs (all other pairs are infinitely far apart)
+    dists   : array of their dissimilarities; np.inf also counts as infinite
     epsilons: ascending thresholds
     labels  : gold labels per product (only used to count true positives)
 
     Returns a list with, per epsilon, (n_predicted_pairs, n_true_positives)
     if labels are given, otherwise the predicted pair sets.
     """
-    finite = set(edges)
+    finite = {e for e, d in zip(edges, dists) if np.isfinite(d)}
     order = np.argsort(dists, kind="stable")
     owner, members, counts = {}, {}, {}
 

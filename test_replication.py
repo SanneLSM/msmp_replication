@@ -4,7 +4,7 @@ from itertools import combinations
 
 import numpy as np
 
-from cleaning import clean
+from cleaning import clean, remove_measured_diagonal
 from clustering import cluster_sweep
 from data import Product, true_pairs
 from experiment import bootstrap_split, prf
@@ -20,6 +20,35 @@ class Cleaning(unittest.TestCase):
 
     def test_non_alphanumeric_before_unit_removed(self):
         self.assertEqual(clean('46 - inch (45.9" diag.) 600 / Hz'), "46inch (45.9inch diag.) 600hz")
+
+
+class Additions(unittest.TestCase):
+    def test_remove_measured_diagonal(self):
+        for raw, out in [('Philips 29" Class 2812" Diag. LED 720p', 'Philips 29" Class LED 720p'),
+                         ('Sharp 70" Class (69.5" Diagonal) 1080p', 'Sharp 70" Class 1080p'),
+                         ('LG Class 32" (31.5" Measured Diagonally) 720p', 'LG Class 32" 720p'),
+                         ('Samsung 65 Class (64.5 Diagonal size) 1080p', 'Samsung 65 Class 1080p'),
+                         ('Sony 65-Inch Class (64.5-Inch diag) 3D', 'Sony 65-Inch Class 3D'),
+                         ('Samsung 55" 1080p LED HDTV', 'Samsung 55" 1080p LED HDTV')]:
+            self.assertEqual(remove_measured_diagonal(raw), out)
+
+    def test_strict_conflicts_block_pair(self):
+        from types import SimpleNamespace
+        from similarity import dissimilarities
+        f = SimpleNamespace(cosine=np.array([.2, .2, .9]), conflict=np.array([True, False, True]),
+                            final=np.array([.5, .5, .5]), kvp={.7: np.array([.8, .8, .8])})
+        idx = np.arange(3)
+        normal = dissimilarities(f, idx, .7, .6, 0., .5)
+        strict = dissimilarities(f, idx, .7, .6, 0., .5, strict_conflicts=True)
+        self.assertTrue(np.isfinite(normal).all())
+        self.assertTrue(np.isinf(strict[0]))            # conflict: not a duplicate
+        self.assertEqual(strict[1], normal[1])          # no conflict: unchanged
+        self.assertEqual(strict[2], normal[2])          # cosine > alpha comes first
+
+    def test_infinite_distance_blocks_clustering(self):
+        edges = [(0, 1), (1, 2)]
+        res = cluster_sweep(edges, np.array([np.inf, .1]), [.5])[0]
+        self.assertEqual(res, {(1, 2)})
 
 
 class Representation(unittest.TestCase):

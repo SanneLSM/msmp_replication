@@ -58,7 +58,8 @@ def main():
     # 2. One bootstrap, timing a few grid points per distinct LSH setting.
     print("Timing one bootstrap ...", flush=True)
     experiment.STATE.update(products=products, labels=labels, features=features,
-                            args=argparse.Namespace(seed=0, thresholds=frange(.05, 1, .05)))
+                            args=argparse.Namespace(seed=0, thresholds=frange(.05, 1, .05),
+                                                    strict_conflicts=False))
     start = time.time()
     train_idx, _ = bootstrap_split(len(products), rng)
     train = Subset(train_idx, rng)

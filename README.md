@@ -17,11 +17,17 @@ Put `TVs-all-merged.zip` (or the extracted `.json`) in this folder, then:
 
 ```
 pip install -r requirements.txt
-python -m unittest -v                 # 22 unit tests
+python -m unittest -v                 # 25 unit tests
 python experiment.py --smoke          # quick check (about 20 s)
 python estimate_runtime.py            # estimate the running time on this computer (~30 s)
 python experiment.py                  # 10 MSM + 100 LSH bootstraps, reduced grid (~5-15 min)
 python experiment.py --grid paper     # the published 0-1 grid in steps of 0.1 (hours)
+```
+
+Curve B (replication plus two additions of our own, see below):
+
+```
+python experiment.py --clean-diagonal --strict-conflicts --output results_B
 ```
 
 Options: `--bootstraps` (MSM part, at least 5; default 10), `--lsh-bootstraps` (LSH graphs;
@@ -95,44 +101,121 @@ Output (in `results/`):
 - `reduced` (default): alpha in {0.5, 0.6, 0.7}, beta in {0, 0.1, 0.2},
   gamma in {0.6, ..., 0.9}, mu in {0.3, ..., 0.9}, epsilon in {0.05, 0.10, ..., 0.95}.
   This covers every optimum reported in MSM Table 3 and Sect. 4.4 (alpha 0.6-0.7 and
-  beta = 0 in all 50 runs, gamma 0.6-0.9, mu 0.3-0.9, epsilon 0.4-0.7).
+  beta = 0 in all 50 runs, gamma 0.6-0.9, mu 0.3-0.9, epsilon 0.4-0.7), with alpha = 0.5
+  added as a margin and epsilon in finer steps.
 
 Epsilon costs almost nothing: one clustering pass gives the result for every epsilon,
 because a larger epsilon only continues the same sequence of merges. The parameter-free
 parts of the similarity are computed once for every eligible pair (as the MSM paper does),
 so the grid search only recombines them.
 
-## Choices where the papers are not specific
+## Implementation choices
 
-- **Brands.** A manual list of TV manufacturers (as in MSM and MSMP+). The brand is taken
-  from the `Brand` attribute if present, otherwise the first listed brand in the title.
-  Pairs with an unknown brand are not blocked.
-- **TMWM internal constants.** Weight 0.1 for the title cosine similarity, 0.4 for the
-  model-word similarity, and "approximately the same" = normalised Levenshtein distance
-  below 0.5, as published by Vandic et al. (2012). MSM's alpha and beta are the thresholds.
-  Title words are split on spaces after replacing "and" and "&"; tokens without letters or
-  digits (e.g. `-`, `/`) are dropped.
-- **mwPerc.** "Percentage of matching model words" is computed as
-  2|X ∩ Y| / (|X| + |Y|), the same "matching tokens / total tokens" definition MSM uses for
-  q-grams. Model words in values follow HSM's broad definition (mixed words and plain numbers).
-- **theta.** m / minFeatures exactly as in MSM Algorithm 1 (every key pair with
-  keySim > gamma counts as a match, so theta can exceed 1).
-- **Model-word containment (MSMP+ Alg. 1).** "mw in title(p)" means that mw is one of the
-  model words of the title (no substring matching, so `7inch` is not found in `47inch`).
+The papers describe the method at the level of pseudo-code. Everything below is either a
+deviation required by the assignment or a choice made in this replication where the papers
+(MSM, MSMP, MSMP+, HSM, TMWM) and Lecture 4 do not specify the detail. Nothing else is
+added: no extra cleaning, features or rules, and the modelID is used only for evaluation.
+
+**Required by the assignment**
+- **Train/test split.** MSMP+ reports that each bootstrap contains about 60% of the
+  products and seems to evaluate on that sample. This replication follows the assignment:
+  the products drawn with replacement (about 63%) train, the out-of-bag products (about
+  37%) test.
+- **Separate representations for training and test set.** Each set gets its own model-word
+  vocabulary, signature (50% of its rows) and LSH, as if the test set were new data.
+
+**Data cleaning (MSMP+ Sect. 3.1)**
+- The inch and hertz cleaning is applied to all text the method uses (titles, keys and
+  values, in both LSH and MSM). MSMP+ presents cleaning as the first step of the whole
+  method but does not say explicitly whether MSM uses the cleaned data.
+
+**Representation and LSH (MSMP+ Sect. 3.2-3.3, Lecture 4)**
+- **Model-word containment (MSMP+ Alg. 1).** "mw in title(p)" and "mw in values(p)" are
+  read as "mw is one of the model words of the title / values" (no substring matching, so
+  `7inch` is not found in `47inch`).
+- **Title and value model words are separate rows.** In this data no word occurs in both
+  vocabularies, so this is the same as the single set MW of the paper.
+- **Random prime.** MSMP+ asks for a random prime p > k (k = number of rows); p is drawn
+  as the first prime after a random integer between k + 1 and 2k + 1.
+- **Bands.** For threshold t, r is chosen so that (1/b)^(1/r) with b = n // r is closest to
+  t; the n - b·r unused rows are ignored. Because n is large (about 2,000 hashes), r can only
+  take a few small values at low t, so neighbouring thresholds can give the same (b, r).
+- **Buckets** are exact band values (slide 50's assumption that buckets are plentiful).
+  Products without any model word (empty column) are not hashed.
 - **Thresholds.** MSMP+ varies t from 0 to 1 in steps of 0.05. Here t runs from 0.05 to 1:
   t = 0 makes almost every pair a candidate, which is the MSM run on all pairs that is
   already reported as the benchmark (computing all those pairs band by band would also be
   very slow).
-- **Train/test split.** MSMP+ reports that each bootstrap contains about 60% of the
-  products and seems to evaluate on that sample. This replication follows the assignment:
-  the products drawn (about 63%) train, the out-of-bag products (about 37%) test.
-- **LSH.** Hash buckets are exact band values (slide 50's assumption that buckets are
-  plentiful); products without any model word are not hashed; unused rows (n - b·r) are
-  ignored. Because n is large (about 2,000 hashes), r can only take a few small values at low
-  t, so neighbouring thresholds can give the same (b, r) and the same results.
+
+**MSM similarity (MSM Alg. 1, TMWM, HSM)**
+- **Brand list.** MSM and MSMP+ use a manual list based on Wikipedia's list of television
+  manufacturers, which is not published. This replication uses its own manually compiled
+  list of TV manufacturers (`similarity.py`, `BRANDS`), not a copy of that page.
+- **Brand detection.** The `Brand` attribute if present, otherwise the first brand of the
+  list mentioned in the title. Pairs with an unknown brand are never blocked.
+- **TMWM constants.** Weight 0.1 for the title cosine similarity, 0.4 for the model-word
+  similarity, and "approximately the same" = normalised Levenshtein distance below 0.5, as
+  published for TMWM by Vandic et al. (2012); not confirmed for MSM. Normalised Levenshtein
+  distance = edit distance / length of the longer word.
+- **TMWM title words.** "and" and "&" are replaced by a space (Vandic et al.); tokens without
+  any letter or digit (e.g. a lone `-` or `/`) are dropped (own choice).
+- **Splitting a model word.** Numeric part = all digits joined (`54.6inch` -> `546`),
+  non-numeric part = all other characters (`.inch`); not defined in the papers.
+- **mwPerc.** "Percentage of matching model words" is computed as
+  2|X ∩ Y| / (|X| + |Y|), the same "matching tokens / total tokens" definition MSM uses for
+  q-grams. Model words in values follow HSM's broad definition (mixed words and plain
+  numbers, units kept).
+- **theta.** m / minFeatures exactly as in MSM Algorithm 1 (every key pair with
+  keySim > gamma counts as a match, so theta can exceed 1). With no key-value pairs,
+  theta = 0.
+- **q-grams** are padded with q - 1 = 2 dummy characters at each end ("dummy characters at
+  the start and end", MSM Sect. 3.2).
+
+**Clustering and tuning**
+- **Merging condition.** Clusters merge while their distance is at most epsilon (d <= eps);
+  this only matters for exact ties.
+- **Grid ties.** If two parameter settings give the same training F1, the first in grid
+  order is kept.
+- **Reduced grid.** See above; alpha includes 0.5 as a margin below the reported 0.6-0.7,
+  and epsilon uses steps of 0.05 instead of 0.1 (cheap, and it can only improve the tuning).
+
+**Evaluation**
 - **Duplicates within a shop.** MSM never pairs products of the same shop, but the 12 such
   true pairs still count in recall and pair completeness (gold standard = all pairs with the
   same modelID).
+- **Comparisons.** Pair quality, pair completeness and the fraction of comparisons use all
+  LSH candidates, including pairs that MSM then sets to infinity (same shop or different
+  brand).
+- **Seeds.** Seed 2026; bootstrap b uses separate random streams for the draw, the training
+  signature and the test signature, so results are reproducible and the LSH-only run uses the
+  same draws as the MSM run.
+
+**Computation only (results identical to the direct method)**
+- The parameter-free parts of the similarity are computed once for all eligible pairs of the
+  full data set. This is not leakage: a pair's similarity depends only on the text of those
+  two products, not on labels or other products. The MSM paper caches similarities as well.
+- One clustering pass gives the result for every epsilon (a larger epsilon only continues
+  the same merges).
+- Levenshtein distances use the `rapidfuzz` library; LSH and min-hashing are implemented
+  from scratch.
+
+## Additions beyond the papers (curve B, off by default)
+
+Without these switches the code is the replication (curve A). Both additions were found
+by error analysis of MSM on the full data set; both are fixed rules without tuned
+parameters.
+
+1. `--clean-diagonal`: removes the measured screen diagonal that Best Buy and Newegg add to
+   the size class in titles (e.g. `29" Class 2812" Diag.` becomes `29" Class`; 699 of 1,624
+   titles). Without it, TMWM reads the two sizes of one TV as a model-word conflict, which
+   affects 51% of the duplicate pairs. It is applied to the raw titles, before all other
+   steps, so it affects both LSH and MSM. Motivation: MSMP+'s own aim of removing
+   inconsistencies between Web shops (Sect. 3.1), and the size-class convention of TV
+   advertising (the measured diagonal is a disclosure, not a different product).
+2. `--strict-conflicts`: a model-word conflict between two titles (same kind of model word,
+   different number, e.g. `32inch` vs `40inch`) makes the pair a non-duplicate (infinite
+   distance), as in the original TMWM (Vandic et al. 2012, Alg. 1, line 8). MSM instead
+   ignores the title in that case (returns -1). As in TMWM, the cosine check comes first.
 
 ## Results and the gap to the published numbers
 

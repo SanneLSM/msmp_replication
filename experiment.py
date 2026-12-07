@@ -34,7 +34,8 @@ from pathlib import Path
 import numpy as np
 
 from clustering import cluster_sweep
-from data import load, true_pairs
+from cleaning import remove_measured_diagonal
+from data import Product, load, true_pairs
 from lsh import choose_bands, lsh_candidates, minhash_signatures
 from representation import binary_vectors
 from similarity import PairFeatures, dissimilarities
@@ -130,7 +131,8 @@ def tune(subset, t, grid):
                 grid["mu"][0], grid["epsilon"][0])
     n_true = len(subset.truth)
     for gamma, alpha, beta, mu in product(grid["gamma"], grid["alpha"], grid["beta"], grid["mu"]):
-        d = dissimilarities(features, ids, gamma, alpha, beta, mu)
+        d = dissimilarities(features, ids, gamma, alpha, beta, mu,
+                            STATE["args"].strict_conflicts)
         for eps, (n_pred, n_tp) in zip(grid["epsilon"],
                                        cluster_sweep(edges, d, grid["epsilon"], subset.labels)):
             f1 = prf(n_pred, n_tp, n_true)[2]
@@ -161,7 +163,8 @@ def evaluate(subset, t, params):
     key, cand, edges, ids = subset.candidates(t)
     n_true = len(subset.truth)
     if edges:
-        d = dissimilarities(features, ids, gamma, alpha, beta, mu)
+        d = dissimilarities(features, ids, gamma, alpha, beta, mu,
+                            STATE["args"].strict_conflicts)
         n_pred, n_tp = cluster_sweep(edges, d, [eps], subset.labels)[0]
     else:
         n_pred = n_tp = 0
@@ -300,6 +303,11 @@ def main():
                         help="bootstraps for the LSH graphs (PQ, PC, F1*); 0 = use the MSM ones")
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--smoke", action="store_true", help="1 bootstrap, 3 thresholds, tiny grid")
+    # Additions for curve B (not in the papers; off by default = replication A).
+    parser.add_argument("--clean-diagonal", action="store_true",
+                        help="addition 1: remove the measured screen diagonal from titles")
+    parser.add_argument("--strict-conflicts", action="store_true",
+                        help="addition 2: a title model-word conflict means 'not a duplicate'")
     parser.add_argument("--allow-few", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.smoke:
@@ -312,6 +320,11 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     products, labels = load(args.data)
     print(f"{len(products)} products, {len(true_pairs(labels))} duplicate pairs", flush=True)
+    print(f"additions: clean-diagonal={args.clean_diagonal}, "
+          f"strict-conflicts={args.strict_conflicts}", flush=True)
+    if args.clean_diagonal:
+        products = [Product(p.shop, remove_measured_diagonal(p.title), p.features)
+                    for p in products]
 
     # Parameter-free MSM components for all eligible pairs, cached on disk.
     # The file name contains a fingerprint of the code that computes these
@@ -320,7 +333,8 @@ def main():
     here = Path(__file__).resolve().parent
     code = b"".join((here / f).read_bytes() for f in ("cleaning.py", "representation.py",
                                                      "similarity.py", "data.py"))
-    fingerprint = hashlib.sha256(code + args.data.encode()).hexdigest()[:10]
+    settings = f"{args.data}|clean_diagonal={args.clean_diagonal}".encode()
+    fingerprint = hashlib.sha256(code + settings).hexdigest()[:10]
     cache = out / f"pair_features_{'_'.join(map(str, gammas))}_{fingerprint}.pkl"
     if cache.exists():
         features = pickle.loads(cache.read_bytes())

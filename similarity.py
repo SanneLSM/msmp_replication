@@ -259,10 +259,20 @@ def _mw_perc(x, y):
     return 2 * (x & y).bit_count() / total if total else 0.0
 
 
-def dissimilarities(features, idx, gamma, alpha, beta, mu):
-    """1 - hSim for the pairs with numbers idx, for one parameter setting."""
+def dissimilarities(features, idx, gamma, alpha, beta, mu, strict_conflicts=False):
+    """1 - hSim for the pairs with numbers idx, for one parameter setting.
+
+    strict_conflicts (addition 2, not in MSM; used for curve B): a model-word
+    conflict in the titles means 'not the same product', as in the original
+    TMWM (Vandic et al. 2012, Alg. 1, line 8), so the distance is infinite.
+    As in TMWM, the cosine check comes first: titles with cosine > alpha
+    still count as the same product (title similarity 1).
+    """
+    conflict = features.conflict[idx]
     kvp = features.kvp[gamma][idx]
-    t = title_similarity(features.cosine[idx], features.conflict[idx],
-                         features.final[idx], alpha, beta)
+    t = title_similarity(features.cosine[idx], conflict, features.final[idx], alpha, beta)
     h = np.where(t == -1.0, kvp, (1 - mu) * kvp + mu * t)
-    return 1.0 - h
+    d = 1.0 - h
+    if strict_conflicts:
+        d = np.where(conflict & (t == -1.0), np.inf, d)
+    return d

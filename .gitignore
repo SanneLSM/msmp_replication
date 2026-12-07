@@ -1,5 +1,4 @@
+results/pair_features_*.pkl
 __pycache__/
-*.pkl
 *.zip
 *.json
-smoke/
