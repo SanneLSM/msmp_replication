@@ -65,6 +65,15 @@ class Representation(unittest.TestCase):
         cols, n = binary_vectors(p)
         self.assertTrue(cols[1] <= cols[0])          # 120hz of p1 found in p0's values
 
+    def test_frequency_selection(self):
+        p = [Product("a", "TV 1080p 55inch", {}), Product("b", "TV 1080p 46inch", {}),
+             Product("c", "TV 1080p 32inch", {}), Product("d", "TV 720p 55inch", {})]
+        full, n_full = binary_vectors(p)
+        sel, n_sel = binary_vectors(p, max_share=0.5)     # 1080p is in 3 of 4 products
+        self.assertEqual(n_full - n_sel, 1)
+        self.assertEqual([len(c) for c in sel], [1, 1, 1, 2])
+        self.assertEqual(binary_vectors(p, max_share=1.0), (full, n_full))
+
     def test_no_substring_matching(self):
         p = [Product("a", "TV 47inch", {}), Product("b", "TV 7inch", {})]
         cols, _ = binary_vectors(p)

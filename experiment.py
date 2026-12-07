@@ -82,13 +82,13 @@ def prf(n_pred, n_tp, n_true):
 class Subset:
     """One side of a bootstrap (train or test) with its LSH signature."""
 
-    def __init__(self, idx, rng):
+    def __init__(self, idx, rng, max_share=None):
         products, labels = STATE["products"], STATE["labels"]
         self.idx = idx                                    # global ids, sorted
         self.labels = [labels[i] for i in idx]
         self.truth = true_pairs(self.labels)              # local pairs
         self.n_possible = len(idx) * (len(idx) - 1) // 2
-        columns, n_rows = binary_vectors([products[i] for i in idx])
+        columns, n_rows = binary_vectors([products[i] for i in idx], max_share)
         self.signature, self.empty = minhash_signatures(columns, n_rows, max(1, n_rows // 2), rng)
         self._cache = {}
         self._lsh_cache = {}
@@ -180,13 +180,24 @@ def draw(boot):
     return bootstrap_split(len(STATE["products"]), rng)
 
 
+def feature_shares():
+    """The cut-offs for frequency selection: [None] = off (MSMP+ representation)."""
+    shares = getattr(STATE["args"], "max_feature_share", None)
+    return [None] if not shares else list(shares)
+
+
 def run_lsh_bootstrap(boot):
-    """LSH measures only, on the test set of bootstrap b."""
+    """LSH measures only, on the test set of bootstrap b.
+
+    With frequency selection tuned in the MSM part, the cut-off chosen most
+    often on the training sets is used (STATE["lsh_share"]).
+    """
     args = STATE["args"]
     _, test_idx = draw(boot)
-    test = Subset(test_idx, np.random.default_rng([args.seed, boot, 2]))
+    share = STATE.get("lsh_share", feature_shares()[0])
+    test = Subset(test_idx, np.random.default_rng([args.seed, boot, 2]), share)
     return [dict(bootstrap=boot + 1, method="MSMP+", threshold=t, test_size=len(test_idx),
-                 **lsh_measures(test, t)) for t in args.thresholds]
+                 max_feature_share=share, **lsh_measures(test, t)) for t in args.thresholds]
 
 
 def run_bootstrap(boot):
@@ -194,23 +205,47 @@ def run_bootstrap(boot):
     grid = GRIDS[args.grid]
     start = time.time()
     train_idx, test_idx = draw(boot)
-    train = Subset(train_idx, np.random.default_rng([args.seed, boot, 1]))
-    test = Subset(test_idx, np.random.default_rng([args.seed, boot, 2]))
-    rows = []
-    tuned = {}
+    # One representation (and signature) per frequency cut-off; with a single
+    # cut-off (or none) this is exactly the earlier setup.
+    shares = feature_shares()
+    trains = {s: Subset(train_idx, np.random.default_rng([args.seed, boot, 1]), s) for s in shares}
+    tests = {s: Subset(test_idx, np.random.default_rng([args.seed, boot, 2]), s) for s in shares}
+    # MSM's parameters are tuned per threshold on the training set, for every
+    # cut-off. Without LSH (t = None) the representation plays no role.
+    tuned, params_of = {}, {}
+    for share in shares:
+        for t in list(args.thresholds) + ([None] if share == shares[0] else []):
+            train_key = (share, trains[share].candidates(t)[0])
+            if train_key not in tuned:             # same (b, r) => same tuning
+                tuned[train_key] = tune(trains[share], t, grid)
+            params_of[share, t] = tuned[train_key]
+    # The cut-off is chosen once per bootstrap on the training set: the one with
+    # the highest training F1 over all thresholds (ties: earlier in the list).
+    best_share = max(shares, key=lambda s: (max(params_of[s, t][0] for t in args.thresholds),
+                                            -shares.index(s)))
+    rows, by_cutoff = [], []
     for t in list(args.thresholds) + [None]:
-        train_key = train.candidates(t)[0]
-        if train_key not in tuned:                 # same (b, r) => same tuning
-            tuned[train_key] = tune(train, t, grid)
-        params = tuned[train_key]
+        params = params_of[best_share if t is not None else shares[0], t]
         row = dict(bootstrap=boot + 1, method="MSMP+" if t is not None else "MSM (all pairs)",
                    threshold=t, train_size=len(train_idx), test_size=len(test_idx),
+                   max_feature_share=best_share if t is not None else None,
                    train_f1=params[0], gamma=params[1], alpha=params[2], beta=params[3],
                    mu=params[4], epsilon=params[5])
-        row.update(evaluate(test, t, params))
+        row.update(evaluate(tests[best_share if t is not None else shares[0]], t, params))
         rows.append(row)
-    print(f"bootstrap {boot + 1} done in {time.time() - start:.0f}s", flush=True)
-    return rows
+    # Sensitivity analysis: test results for every fixed cut-off.
+    if len(shares) > 1:
+        for share in shares:
+            for t in args.thresholds:
+                p = params_of[share, t]
+                row = dict(bootstrap=boot + 1, method=f"cut-off {share}", threshold=t,
+                           max_feature_share=share, train_f1=p[0], gamma=p[1], alpha=p[2],
+                           beta=p[3], mu=p[4], epsilon=p[5])
+                row.update(evaluate(tests[share], t, p))
+                by_cutoff.append(row)
+    extra = f" (cut-off chosen: {best_share})" if len(shares) > 1 else ""
+    print(f"bootstrap {boot + 1} done in {time.time() - start:.0f}s{extra}", flush=True)
+    return rows + by_cutoff
 
 
 def run_parallel(func, n, workers):
@@ -270,9 +305,12 @@ def plot(summary, out, lsh_summary=None):
                        ("f1_star", "F1*"), ("f1", "F1")]:
         fig, ax = plt.subplots(figsize=(4.5, 3.3))
         curve = lsh if key == "f1" else lsh_only
+        if not curve:              # --lsh-only: no F1 graph
+            plt.close(fig)
+            continue
         ax.plot([s["fraction_comparisons"] for s in curve], [s[key] for s in curve],
                 marker="o", markersize=3,
-                label=f"MSMP+ (replication, {curve[0]['bootstraps']} bootstraps)")
+                label=f"{STATE['label']} ({curve[0]['bootstraps']} bootstraps)")
         if key == "f1" and msm:
             ax.scatter([1.0], [msm[0]["f1"]], marker="s", color="black", zorder=3,
                        label="MSM, all pairs")
@@ -308,6 +346,13 @@ def main():
                         help="addition 1: remove the measured screen diagonal from titles")
     parser.add_argument("--strict-conflicts", action="store_true",
                         help="addition 2: a title model-word conflict means 'not a duplicate'")
+    # Extension (curve C).
+    parser.add_argument("--max-feature-share", type=float, nargs="+", default=None,
+                        help="extension: remove model words occurring in more than this share "
+                             "of the products (e.g. 0.2; 1 = keep all). Several values: the "
+                             "training set chooses per threshold. Default: off (MSMP+)")
+    parser.add_argument("--lsh-only", action="store_true",
+                        help="skip the MSM part; only the LSH measures (fast screening)")
     parser.add_argument("--allow-few", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.smoke:
@@ -321,7 +366,8 @@ def main():
     products, labels = load(args.data)
     print(f"{len(products)} products, {len(true_pairs(labels))} duplicate pairs", flush=True)
     print(f"additions: clean-diagonal={args.clean_diagonal}, "
-          f"strict-conflicts={args.strict_conflicts}", flush=True)
+          f"strict-conflicts={args.strict_conflicts}; "
+          f"extension: max-feature-share={args.max_feature_share}", flush=True)
     if args.clean_diagonal:
         products = [Product(p.shop, remove_measured_diagonal(p.title), p.features)
                     for p in products]
@@ -346,11 +392,31 @@ def main():
         print(f"  {len(features.pairs)} eligible pairs in {time.time() - start:.0f}s")
 
     STATE.update(products=products, labels=labels, features=features, args=args)
-    print(f"MSM part: {args.bootstraps} bootstrap(s) ...", flush=True)
-    rows = run_parallel(run_bootstrap, args.bootstraps, args.workers)
-    write_csv(out / "bootstrap_results.csv", rows)
-    summary = summarise(rows)
-    write_csv(out / "summary.csv", summary)
+    STATE["label"] = ("MSMP+ replication" if not (args.clean_diagonal or args.strict_conflicts
+                                                  or args.max_feature_share)
+                      else "MSMP+ with additions" if not args.max_feature_share
+                      else "frequency selection")
+    summary = []
+    if not args.lsh_only:
+        print(f"MSM part: {args.bootstraps} bootstrap(s) ...", flush=True)
+        all_rows = run_parallel(run_bootstrap, args.bootstraps, args.workers)
+        rows = [r for r in all_rows if not r["method"].startswith("cut-off")]
+        write_csv(out / "bootstrap_results.csv", rows)
+        summary = summarise(rows)
+        if len(feature_shares()) > 1:
+            by_cutoff = [r for r in all_rows if r["method"].startswith("cut-off")]
+            write_csv(out / "bootstrap_results_by_cutoff.csv", by_cutoff)
+            write_csv(out / "summary_by_cutoff.csv", summarise(by_cutoff))
+            # The LSH graphs use the cut-off chosen most often on the training
+            # sets (ties: the earlier one in the list).
+            picks = [r["max_feature_share"] for r in rows if r["threshold"] is not None]
+            STATE["lsh_share"] = max(feature_shares(), key=picks.count)
+            print(f"cut-off chosen per bootstrap: "
+                  f"{[r['max_feature_share'] for r in rows if r['threshold'] == args.thresholds[0]]}"
+                  f"; LSH part uses {STATE['lsh_share']}")
+        write_csv(out / "summary.csv", summary)
+    elif len(feature_shares()) > 1:
+        parser.error("--lsh-only needs a single --max-feature-share value")
 
     lsh_summary = None
     if args.lsh_bootstraps > 0:
@@ -362,7 +428,8 @@ def main():
         lsh_summary = summarise(lsh_rows, LSH_METRICS)
         write_csv(out / "lsh_summary.csv", lsh_summary)
     plot(summary, out, lsh_summary)
-    print(f"\n{'method':16} {'t':>5} {'FC':>7} {'PQ':>6} {'PC':>6} {'F1*':>6} {'F1':>6}")
+    if summary:
+        print(f"\n{'method':16} {'t':>5} {'FC':>7} {'PQ':>6} {'PC':>6} {'F1*':>6} {'F1':>6}")
     for s in summary:
         t = "-" if s["threshold"] is None else f"{s['threshold']:.2f}"
         print(f"{s['method']:16} {t:>5} {s['fraction_comparisons']:7.4f} {s['pair_quality']:6.3f} "

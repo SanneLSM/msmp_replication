@@ -28,8 +28,16 @@ def value_model_words(text):
     return {_NUMBER.match(tok).group(0) for tok in text.split() if VALUE_MW.match(tok)}
 
 
-def binary_vectors(products):
-    """Algorithm 1. Returns (columns, n_rows): columns[p] = set of row ids."""
+def binary_vectors(products, max_share=None):
+    """Algorithm 1. Returns (columns, n_rows): columns[p] = set of row ids.
+
+    max_share (extension, not in MSMP+; None = off): frequency-based feature
+    selection. Model words that occur in more than this share of the products
+    (e.g. 0.2 = 20%) are removed, because features that almost every TV has
+    (1080p, 16:9, '2', ...) make different products look alike without helping
+    to tell them apart. The share is counted on the products being processed;
+    this uses no labels.
+    """
     titles = [clean(p.title) for p in products]
     values = [[clean(v) for v in p.features.values()] for p in products]
 
@@ -54,4 +62,18 @@ def binary_vectors(products):
         col = {rows[("t", w)] for w in (tm | tmv) if w in vocab_title}
         col |= {rows[("v", w)] for w in vm}
         columns.append(col)
-    return columns, len(rows)
+    if max_share is None:
+        return columns, len(rows)
+    return select_frequent(columns, len(rows), max_share)
+
+
+def select_frequent(columns, n_rows, max_share):
+    """Remove rows present in more than max_share of the columns; renumber."""
+    counts = [0] * n_rows
+    for col in columns:
+        for r in col:
+            counts[r] += 1
+    limit = max_share * len(columns)
+    keep = [r for r in range(n_rows) if counts[r] <= limit]
+    new_id = {r: k for k, r in enumerate(keep)}
+    return [{new_id[r] for r in col if r in new_id} for col in columns], len(keep)

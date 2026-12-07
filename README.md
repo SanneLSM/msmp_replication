@@ -17,7 +17,7 @@ Put `TVs-all-merged.zip` (or the extracted `.json`) in this folder, then:
 
 ```
 pip install -r requirements.txt
-python -m unittest -v                 # 25 unit tests
+python -m unittest -v                 # 26 unit tests
 python experiment.py --smoke          # quick check (about 20 s)
 python estimate_runtime.py            # estimate the running time on this computer (~30 s)
 python experiment.py                  # 10 MSM + 100 LSH bootstraps, reduced grid (~5-15 min)
@@ -51,12 +51,13 @@ Output (in `results/`):
 |---|---|---|
 | `data.py` | load the JSON, separate the modelIDs (labels), gold-standard pairs | assignment |
 | `cleaning.py` | unit normalisation of inch and hertz, lower case | MSMP+ Sect. 3.1, Table 1 |
-| `representation.py` | title and key-value model words, binary vectors | MSMP+ Sect. 3.2, Alg. 1 |
+| `representation.py` | title and key-value model words, binary vectors; frequency selection (extension) | MSMP+ Sect. 3.2, Alg. 1 |
 | `lsh.py` | min-hash signatures, choice of b and r, banding into buckets | Lecture 4, slides 37-50; MSMP+ Sect. 3.3 |
 | `similarity.py` | brand list, q-gram similarity, TMWM, HSM model words, MSM similarity | MSM Alg. 1; Vandic et al. 2012 Alg. 1; de Bakker et al. 2013 |
 | `clustering.py` | adapted hierarchical single-linkage clustering | MSM Sect. 3.1 |
 | `experiment.py` | bootstraps, grid search, evaluation, CSV files, graphs | assignment; MSMP+ Sect. 4 |
 | `estimate_runtime.py` | times a small part of the experiment and extrapolates the total | |
+| `compare.py` | graphs and table comparing several finished runs | |
 | `test_replication.py` | unit tests | |
 
 ## Method in brief
@@ -216,6 +217,45 @@ parameters.
    different number, e.g. `32inch` vs `40inch`) makes the pair a non-duplicate (infinite
    distance), as in the original TMWM (Vandic et al. 2012, Alg. 1, line 8). MSM instead
    ignores the title in that case (returns -1). As in TMWM, the cosine check comes first.
+
+## Extension: frequency-based feature selection (curve C)
+
+`--max-feature-share` changes the product representation for LSH: model words that occur in
+more than the given share of the products are removed before min-hashing (e.g. `0.2` = in more
+than 20% of the products; `1` = keep all). Features such as `1080p`, `16:9` or the number `2`
+occur in most TVs; they make different products look alike to LSH and fill large buckets,
+without helping to tell products apart (the same idea as removing stop words in text mining).
+The shares are counted on the products being processed (training or test set) and use no
+labels.
+
+- One value fixes the cut-off.
+- Several values: the cut-off is chosen once per bootstrap on the training set. For every
+  cut-off, MSM's parameters are tuned per threshold as usual; the cut-off with the highest
+  training F1 over all thresholds is then used for all thresholds of that bootstrap (ties:
+  the earlier value in the list). The LSH graphs (100 bootstraps) use the cut-off chosen most
+  often. As a sensitivity analysis, the test results of every fixed cut-off are saved in
+  `bootstrap_results_by_cutoff.csv` and `summary_by_cutoff.csv`.
+
+Curve C (on top of curve B):
+
+```
+python experiment.py --clean-diagonal --strict-conflicts --max-feature-share 1 0.5 0.3 0.2 0.1 0.05 --output results_C
+```
+
+Graphs comparing several runs (and a table of the fraction of comparisons needed for a given
+pair completeness):
+
+```
+python compare.py results results_B results_C --labels "A: MSMP+ (replication)" "B: A + additions" "C: B + frequency selection" --output comparison --log-x
+```
+
+Results (seed 2026, reduced grid; F1 over 10 bootstraps, PC over 100): the training sets chose
+the cut-off 0.05 in all 10 bootstraps. C reaches F1 = 0.490 at 4.5% of the comparisons
+(B: 0.376 at 20%, 0.370 at 6.6%), and needs 2.5% of the comparisons for a pair completeness
+of 0.8 (A and B: 13.9%).
+
+`--lsh-only` skips the MSM part and only computes the LSH measures (about a minute); useful to
+screen ideas, but final results always come from full runs.
 
 ## Results and the gap to the published numbers
 
