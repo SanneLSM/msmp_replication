@@ -66,6 +66,9 @@ def _init_worker(state):
     STATE.update(state)
 
 
+STRATIFY_TOL = 0.05
+
+
 def bootstrap_split(n, rng):
     drawn = rng.choice(n, size=n, replace=True)
     train = np.unique(drawn)
@@ -174,10 +177,34 @@ def evaluate(subset, t, params):
     return out
 
 
+def duplicate_ratio(labels):
+    """Share of all pairs in a set that are duplicate pairs."""
+    n = len(labels)
+    return len(true_pairs(labels)) / (n * (n - 1) / 2) if n > 1 else 0.0
+
+
 def draw(boot):
-    """Bootstrap b: the same draw in the MSM run and in the LSH-only run."""
-    rng = np.random.default_rng([STATE["args"].seed, boot, 0])
-    return bootstrap_split(len(STATE["products"]), rng)
+    """Bootstrap b: the same draw in the MSM run and in the LSH-only run.
+
+    With --stratify, draws are repeated until the ratio of duplicate pairs to
+    all pairs in both the training and the test set is within STRATIFY_TOL
+    (relative) of that ratio in the full data set, so that no bootstrap is
+    'unlucky' (MSM paper, Sect. 4.1: the ratio of duplicates versus
+    non-duplicates of the original data set is maintained).
+    """
+    args = STATE["args"]
+    rng = np.random.default_rng([args.seed, boot, 0])
+    n = len(STATE["products"])
+    if not getattr(args, "stratify", False):
+        return bootstrap_split(n, rng)
+    labels = STATE["labels"]
+    target = duplicate_ratio(labels)
+    while True:
+        train, test = bootstrap_split(n, rng)
+        ok = all(abs(duplicate_ratio([labels[i] for i in part]) / target - 1) <= STRATIFY_TOL
+                 for part in (train, test))
+        if ok:
+            return train, test
 
 
 def feature_shares():
@@ -351,6 +378,9 @@ def main():
                         help="extension: remove model words occurring in more than this share "
                              "of the products (e.g. 0.2; 1 = keep all). Several values: the "
                              "training set chooses per threshold. Default: off (MSMP+)")
+    parser.add_argument("--stratify", action="store_true",
+                        help="keep the ratio of duplicate pairs in training and test set within "
+                             "5%% of the full data set")
     parser.add_argument("--lsh-only", action="store_true",
                         help="skip the MSM part; only the LSH measures (fast screening)")
     parser.add_argument("--allow-few", action="store_true", help=argparse.SUPPRESS)
@@ -367,7 +397,8 @@ def main():
     print(f"{len(products)} products, {len(true_pairs(labels))} duplicate pairs", flush=True)
     print(f"additions: clean-diagonal={args.clean_diagonal}, "
           f"strict-conflicts={args.strict_conflicts}; "
-          f"extension: max-feature-share={args.max_feature_share}", flush=True)
+          f"extension: max-feature-share={args.max_feature_share}; "
+          f"stratify={args.stratify}", flush=True)
     if args.clean_diagonal:
         products = [Product(p.shop, remove_measured_diagonal(p.title), p.features)
                     for p in products]

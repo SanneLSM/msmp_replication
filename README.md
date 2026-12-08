@@ -58,6 +58,7 @@ Output (in `results/`):
 | `experiment.py` | bootstraps, grid search, evaluation, CSV files, graphs | assignment; MSMP+ Sect. 4 |
 | `estimate_runtime.py` | times a small part of the experiment and extrapolates the total | |
 | `compare.py` | graphs and table comparing several finished runs | |
+| `sensitivity.py` | compares alternatives for unspecified details on training data | |
 | `test_replication.py` | unit tests | |
 
 ## Method in brief
@@ -246,7 +247,7 @@ Graphs comparing several runs (and a table of the fraction of comparisons needed
 pair completeness):
 
 ```
-python compare.py results results_B results_C --labels "A: MSMP+ (replication)" "B: A + additions" "C: B + frequency selection" --output comparison --log-x
+python compare.py results results_B results_C --labels "A: MSMP+ (replication)" "B: A + additions" "C: B + frequency selection" --output comparison
 ```
 
 Results (seed 2026, reduced grid; F1 over 10 bootstraps, PC over 100): the training sets chose
@@ -254,8 +255,39 @@ the cut-off 0.05 in all 10 bootstraps. C reaches F1 = 0.490 at 4.5% of the compa
 (B: 0.376 at 20%, 0.370 at 6.6%), and needs 2.5% of the comparisons for a pair completeness
 of 0.8 (A and B: 13.9%).
 
+`--stratify` keeps the ratio of duplicate pairs to all pairs in both the training and the
+test set within 5% of the full data set (bootstrap draws outside that band are redrawn), as in
+the MSM paper (Sect. 4.1: "the ratio of duplicates versus non-duplicates of the original data
+set is maintained"). Without it, the test sets contain 44-61 duplicate pairs depending on the
+draw. Stratification removes this source of luck: it lowers the spread of F1 between
+bootstraps, not its expected value.
+
+`compare.py` also reports the area under the curves (pair completeness, F1*, F1), as the
+average height of each curve over the range of the fraction of comparisons that all compared
+runs cover, on a normal and on a logarithmic axis, and the change relative to the first run
+(`area_under_curve.csv`). This summarises a whole curve in one number, which helps when
+curves cross.
+
 `--lsh-only` skips the MSM part and only computes the LSH measures (about a minute); useful to
 screen ideas, but final results always come from full runs.
+
+## Sensitivity analysis of unspecified details
+
+`python sensitivity.py` (about 4 minutes) checks three details the papers leave open. It does
+not change the replication code: it swaps the alternatives in for its own run only. Each
+variant is scored by the best training F1 of MSM on all pairs of the training sets of three
+bootstraps (no test data):
+
+| Variant | Training F1 (mean of 3) |
+|---|---|
+| used: mwPerc = 2|X∩Y|/(|X|+|Y|), first brand in the title | 0.347 |
+| mwPerc = Jaccard | 0.325 |
+| mwPerc = overlap coefficient | 0.288 |
+| brand unknown if the title names several brands | 0.347 |
+
+theta = m / minFeatures never exceeds 1 in this data for gamma in the grid (0.6-0.9), so
+capping it at 1 would change nothing. The choices used are the best of these; none of the
+alternatives closes the gap to the published results.
 
 ## Results and the gap to the published numbers
 

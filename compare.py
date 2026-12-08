@@ -4,10 +4,22 @@ Usage:
     python compare.py results results_B results_C --labels "A: MSMP+ (replication)" \
         "B: A + additions" "C: B + frequency selection" --output comparison
 
+The axes are linear, as in the MSMP+ paper; --log-x gives a logarithmic x-axis.
+
 PQ, PC and F1* come from each run's lsh_summary.csv (LSH bootstraps), F1 from
 summary.csv (MSM bootstraps). The F1 graph also shows MSM on all pairs at
 fraction 1. A table with the fraction of comparisons needed to reach a given
-pair completeness is printed and saved (comparison/fc_at_pc.csv).
+pair completeness is printed and saved (comparison/fc_at_pc.csv), and so is
+the area under each curve (comparison/area_under_curve.csv).
+
+Area under the curve (AUC): the curves of different methods cover different
+ranges of the fraction of comparisons (FC), so the area is computed over the
+range all runs share, from 0 to the smallest of the runs' largest FC, with the
+trapezoidal rule and the point (0, 0) added (no comparisons: nothing found).
+It is reported divided by the width of that range, i.e. as the average height
+of the curve; both on the normal FC axis and on a logarithmic one (from the
+largest of the runs' smallest positive FC), where small fractions count as much
+as large ones. The relative change against the first run is also saved.
 """
 import argparse
 import csv
@@ -34,6 +46,22 @@ def fc_at_pc(points, target):
             fc = float(np.exp(np.log(f0) + w * (np.log(f1) - np.log(f0))))
             best = fc if best is None else min(best, fc)
     return best
+
+
+def area(points, lo, hi, log=False):
+    """Average height of the curve between FC = lo and FC = hi (trapezoids)."""
+    pts = sorted(points)
+    if not log:
+        pts = [(0.0, 0.0)] + pts
+    xs = np.array([p[0] for p in pts])
+    ys = np.array([p[1] for p in pts])
+    if log:
+        keep = xs > 0
+        xs, ys = np.log(xs[keep]), ys[keep]
+        lo, hi = np.log(lo), np.log(hi)
+    grid = np.linspace(lo, hi, 2001)
+    vals = np.interp(grid, xs, ys)
+    return float(((vals[1:] + vals[:-1]) / 2 * np.diff(grid)).sum() / (hi - lo))
 
 
 def main():
@@ -73,7 +101,10 @@ def main():
             if key == "f1":
                 for r in msm:
                     if r["method"] != "MSMP+":
-                        ax.scatter([1.0], [r["f1"]], marker="s", color=line.get_color(), zorder=3)
+                        # hollow squares of decreasing size: overlapping ones stay visible
+                        ax.scatter([1.0], [r["f1"]], marker="s", s=70 - 18 * i,
+                                   facecolors="none", edgecolors=line.get_color(),
+                                   linewidths=1.5, zorder=3)
         ax.set_xlabel("Fraction of comparisons" + (" (log scale)" if args.log_x else ""))
         ax.set_ylabel(name)
         if args.log_x:
@@ -105,6 +136,37 @@ def main():
         w.writeheader()
         w.writerows(table)
     print("(interpolated between measured points; '-' = not reached)")
+
+    # Area under the curves, over the range of FC that all runs cover.
+    curves = {}
+    for label, lsh, msm in runs:
+        for key in ("pair_completeness", "f1_star", "pair_quality", "f1"):
+            src = msm if key == "f1" else lsh
+            curves[label, key] = [(r["fraction_comparisons"], r[key]) for r in src
+                                  if r["method"] == "MSMP+" and r["fraction_comparisons"] > 0]
+    both = {label: curves[label, "f1"] + curves[label, "pair_completeness"] for label, _, _ in runs}
+    hi = min(max(x for x, _ in pts) for pts in both.values())
+    lo = max(min(x for x, _ in pts) for pts in both.values())
+    rows, first = [], None
+    print(f"\nArea under the curve (average height), fraction of comparisons up to {hi:.4f}"
+          f" (log scale: from {lo:.6f}):")
+    print(f"{'':32}{'PC':>8}{'F1*':>8}{'F1':>8}{'PC log':>9}{'F1 log':>9}")
+    for label, _, _ in runs:
+        row = dict(run=label, fc_max=hi, fc_min_log=lo)
+        for key in ("pair_completeness", "f1_star", "f1", "pair_quality"):
+            row[f"auc_{key}"] = area(curves[label, key], 0.0, hi)
+        for key in ("pair_completeness", "f1"):
+            row[f"auc_log_{key}"] = area(curves[label, key], lo, hi, log=True)
+        first = first or dict(row)
+        for k in [k for k in row if k.startswith("auc")]:
+            row[f"change_vs_first_{k}"] = row[k] / first[k] - 1 if first[k] else None
+        rows.append(row)
+        print(f"{label[:32]:32}{row['auc_pair_completeness']:8.3f}{row['auc_f1_star']:8.4f}"
+              f"{row['auc_f1']:8.3f}{row['auc_log_pair_completeness']:9.3f}{row['auc_log_f1']:9.3f}")
+    with open(out / "area_under_curve.csv", "w", newline="", encoding="utf8") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
 
 
 if __name__ == "__main__":
