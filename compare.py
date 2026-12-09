@@ -85,6 +85,9 @@ def main():
     runs = []
     for folder, label in zip(args.runs, labels):
         folder = Path(folder)
+        if not (folder / "summary.csv").exists() and not (folder / "lsh_summary.csv").exists():
+            parser.error(f"no results found in folder '{folder}' (does it exist, and did the "
+                         f"run finish?)")
         msm = read(folder / "summary.csv") if (folder / "summary.csv").exists() else []
         lsh = read(folder / "lsh_summary.csv") if (folder / "lsh_summary.csv").exists() else \
             [r for r in msm if r["method"] == "MSMP+"]

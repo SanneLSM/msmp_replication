@@ -45,6 +45,51 @@ Output (in `results/`):
   graph the MSM bootstraps; it also shows MSM on all pairs (no LSH) at fraction 1, the
   benchmark of the MSMP and MSMP+ papers.
 
+## Result folders
+
+All results in this repository were produced with the commands below (seed 2026, reduced grid,
+10 MSM bootstraps, 100 LSH bootstraps). The data set itself is not included.
+
+| Folder | Experiment | Command (options of `experiment.py`) |
+|---|---|---|
+| `results` | **A**: replication of MSMP+ | (no options) |
+| `results_B` | **B**: A + diagonal cleaning + strict conflict rule | `--clean-diagonal --strict-conflicts` |
+| `results_C` | **C**: B + frequency selection, cut-off grid up to 0.05 | B + `--max-feature-share 1 0.5 0.3 0.2 0.1 0.05` |
+| `results_D` | **D**: A + frequency selection, cut-off grid up to 0.05 | `--max-feature-share 1 0.5 0.3 0.2 0.1 0.05` |
+| `results_C2` | **C** with the cut-off grid extended to 0.02 | B + `--max-feature-share 1 0.5 0.3 0.2 0.1 0.05 0.03 0.02` |
+| `results_D2` | **D** with the cut-off grid extended to 0.02 | `--max-feature-share 1 0.5 0.3 0.2 0.1 0.05 0.03 0.02` |
+| `ablation_title`, `ablation_values`, `ablation_both` | ablation, LSH only: frequency selection (cut-off 0.02) on title model words only, value numbers only, or both | `--lsh-only --clean-diagonal --max-feature-share 0.02 --feature-scope title` (or `values`, `both`) |
+
+Each result folder contains `summary.csv` (MSM part: averages and standard deviations per
+threshold), `bootstrap_results.csv` (every bootstrap, with the tuned parameters),
+`lsh_summary.csv` and `lsh_bootstrap_results.csv` (LSH measures over 100 bootstraps) and the
+graphs of that run. C and D also contain `summary_by_cutoff.csv` and
+`bootstrap_results_by_cutoff.csv`: the test results of every fixed cut-off (sensitivity
+analysis). Ablation folders contain only the LSH measures.
+
+Comparison folders, made with `compare.py`:
+
+| Folder | Compares |
+|---|---|
+| `comparison` | A, B, C, D (cut-off grid up to 0.05) |
+| `comparison_grid002` | A, B, C, D (cut-off grid extended to 0.02) |
+| `comparison_ablation` | B and the three ablation runs |
+
+Each contains the four graphs against the fraction of comparisons (`f1`, `pair_completeness`,
+`pair_quality`, `f1_star`; `.pdf` and `.png`), `fc_at_pc.csv` (fraction of comparisons
+needed for a given pair completeness) and `area_under_curve.csv`.
+
+Best F1 per experiment (test sets, average of 10 bootstraps):
+
+| Experiment | Cut-off chosen | Best F1 | Fraction of comparisons |
+|---|---|---|---|
+| A | - | 0.346 | 5.9% |
+| B | - | 0.376 | 20.0% |
+| C (grid to 0.05) | 0.05 | 0.490 | 4.5% |
+| D (grid to 0.05) | 0.05 | 0.444 | 4.7% |
+| C (grid to 0.02) | 0.02 | 0.566 | 1.9% |
+| D (grid to 0.02) | 0.02 | 0.506 | 2.0% |
+
 ## Code structure
 
 | File | Contents | Source |
