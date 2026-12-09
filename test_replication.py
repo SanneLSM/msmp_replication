@@ -74,6 +74,15 @@ class Representation(unittest.TestCase):
         self.assertEqual([len(c) for c in sel], [1, 1, 1, 2])
         self.assertEqual(binary_vectors(p, max_share=1.0), (full, n_full))
 
+    def test_frequency_selection_scope(self):
+        p = [Product("a", "TV 1080p", {"x": "2"}), Product("b", "TV 1080p", {"x": "2"}),
+             Product("c", "TV 720p", {"x": "2"}), Product("d", "TV 720p", {"x": "3"})]
+        _, n_all = binary_vectors(p)                                  # 1080p, 720p, 2, 3
+        self.assertEqual(binary_vectors(p, 0.5, "both")[1], n_all - 1)    # 2 (in 3 of 4)
+        self.assertEqual(binary_vectors(p, 0.5, "title")[1], n_all)       # titles: none > 50%
+        self.assertEqual(binary_vectors(p, 0.5, "values")[1], n_all - 1)
+        self.assertEqual(binary_vectors(p, 0.4, "title")[1], n_all - 2)   # 1080p and 720p
+
     def test_no_substring_matching(self):
         p = [Product("a", "TV 47inch", {}), Product("b", "TV 7inch", {})]
         cols, _ = binary_vectors(p)

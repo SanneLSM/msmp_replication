@@ -85,7 +85,7 @@ def main():
     runs = []
     for folder, label in zip(args.runs, labels):
         folder = Path(folder)
-        msm = read(folder / "summary.csv")
+        msm = read(folder / "summary.csv") if (folder / "summary.csv").exists() else []
         lsh = read(folder / "lsh_summary.csv") if (folder / "lsh_summary.csv").exists() else \
             [r for r in msm if r["method"] == "MSMP+"]
         runs.append((label, lsh, msm))
@@ -102,7 +102,7 @@ def main():
                 for r in msm:
                     if r["method"] != "MSMP+":
                         # hollow squares of decreasing size: overlapping ones stay visible
-                        ax.scatter([1.0], [r["f1"]], marker="s", s=70 - 18 * i,
+                        ax.scatter([1.0], [r["f1"]], marker="s", s=max(12, 70 - 12 * i),
                                    facecolors="none", edgecolors=line.get_color(),
                                    linewidths=1.5, zorder=3)
         ax.set_xlabel("Fraction of comparisons" + (" (log scale)" if args.log_x else ""))
@@ -144,7 +144,7 @@ def main():
             src = msm if key == "f1" else lsh
             curves[label, key] = [(r["fraction_comparisons"], r[key]) for r in src
                                   if r["method"] == "MSMP+" and r["fraction_comparisons"] > 0]
-    both = {label: curves[label, "f1"] + curves[label, "pair_completeness"] for label, _, _ in runs}
+    both = {label: curves[label, "pair_completeness"] for label, _, _ in runs}
     hi = min(max(x for x, _ in pts) for pts in both.values())
     lo = max(min(x for x, _ in pts) for pts in both.values())
     rows, first = [], None
@@ -154,15 +154,19 @@ def main():
     for label, _, _ in runs:
         row = dict(run=label, fc_max=hi, fc_min_log=lo)
         for key in ("pair_completeness", "f1_star", "f1", "pair_quality"):
-            row[f"auc_{key}"] = area(curves[label, key], 0.0, hi)
+            row[f"auc_{key}"] = area(curves[label, key], 0.0, hi) if curves[label, key] else None
         for key in ("pair_completeness", "f1"):
-            row[f"auc_log_{key}"] = area(curves[label, key], lo, hi, log=True)
+            row[f"auc_log_{key}"] = (area(curves[label, key], lo, hi, log=True)
+                                     if curves[label, key] else None)
         first = first or dict(row)
         for k in [k for k in row if k.startswith("auc")]:
-            row[f"change_vs_first_{k}"] = row[k] / first[k] - 1 if first[k] else None
+            row[f"change_vs_first_{k}"] = (row[k] / first[k] - 1
+                                           if first[k] and row[k] is not None else None)
         rows.append(row)
-        print(f"{label[:32]:32}{row['auc_pair_completeness']:8.3f}{row['auc_f1_star']:8.4f}"
-              f"{row['auc_f1']:8.3f}{row['auc_log_pair_completeness']:9.3f}{row['auc_log_f1']:9.3f}")
+        fmt = lambda v, w, d: f"{v:{w}.{d}f}" if v is not None else f"{'-':>{w}}"
+        print(f"{label[:32]:32}{fmt(row['auc_pair_completeness'], 8, 3)}"
+              f"{fmt(row['auc_f1_star'], 8, 4)}{fmt(row['auc_f1'], 8, 3)}"
+              f"{fmt(row['auc_log_pair_completeness'], 9, 3)}{fmt(row['auc_log_f1'], 9, 3)}")
     with open(out / "area_under_curve.csv", "w", newline="", encoding="utf8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()

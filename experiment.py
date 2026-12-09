@@ -91,7 +91,8 @@ class Subset:
         self.labels = [labels[i] for i in idx]
         self.truth = true_pairs(self.labels)              # local pairs
         self.n_possible = len(idx) * (len(idx) - 1) // 2
-        columns, n_rows = binary_vectors([products[i] for i in idx], max_share)
+        columns, n_rows = binary_vectors([products[i] for i in idx], max_share,
+                                         getattr(STATE["args"], "feature_scope", "both"))
         self.signature, self.empty = minhash_signatures(columns, n_rows, max(1, n_rows // 2), rng)
         self._cache = {}
         self._lsh_cache = {}
@@ -381,6 +382,9 @@ def main():
     parser.add_argument("--stratify", action="store_true",
                         help="keep the ratio of duplicate pairs in training and test set within "
                              "5%% of the full data set")
+    parser.add_argument("--feature-scope", choices=["both", "title", "values"], default="both",
+                        help="ablation: remove frequent model words from titles and values "
+                             "(both, default), only title model words, or only value numbers")
     parser.add_argument("--lsh-only", action="store_true",
                         help="skip the MSM part; only the LSH measures (fast screening)")
     parser.add_argument("--allow-few", action="store_true", help=argparse.SUPPRESS)
@@ -397,7 +401,8 @@ def main():
     print(f"{len(products)} products, {len(true_pairs(labels))} duplicate pairs", flush=True)
     print(f"additions: clean-diagonal={args.clean_diagonal}, "
           f"strict-conflicts={args.strict_conflicts}; "
-          f"extension: max-feature-share={args.max_feature_share}; "
+          f"extension: max-feature-share={args.max_feature_share}, "
+          f"scope={args.feature_scope}; "
           f"stratify={args.stratify}", flush=True)
     if args.clean_diagonal:
         products = [Product(p.shop, remove_measured_diagonal(p.title), p.features)

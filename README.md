@@ -268,6 +268,16 @@ runs cover, on a normal and on a logarithmic axis, and the change relative to th
 (`area_under_curve.csv`). This summarises a whole curve in one number, which helps when
 curves cross.
 
+`--feature-scope title|values|both` (ablation; default `both`) restricts frequency selection to
+title model words or to the numbers from the key-value pairs. Removing frequent features from
+both is clearly best; removing them from titles only is worse than no selection.
+
+Note on strict cut-offs: the stricter the cut-off, the more LSH relies on rare model words,
+which are often (parts of) product codes. With cut-off 0.02, about a quarter of the duplicate
+pairs (training set of bootstrap 1) share no remaining feature other than a model-ID-like
+word. The method does not treat model IDs specially (they are kept only because they are rare),
+but this should be taken into account when interpreting results at strict cut-offs.
+
 `--lsh-only` skips the MSM part and only computes the LSH measures (about a minute); useful to
 screen ideas, but final results always come from full runs.
 

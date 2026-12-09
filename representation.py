@@ -28,7 +28,7 @@ def value_model_words(text):
     return {_NUMBER.match(tok).group(0) for tok in text.split() if VALUE_MW.match(tok)}
 
 
-def binary_vectors(products, max_share=None):
+def binary_vectors(products, max_share=None, scope="both"):
     """Algorithm 1. Returns (columns, n_rows): columns[p] = set of row ids.
 
     max_share (extension, not in MSMP+; None = off): frequency-based feature
@@ -37,6 +37,10 @@ def binary_vectors(products, max_share=None):
     (1080p, 16:9, '2', ...) make different products look alike without helping
     to tell them apart. The share is counted on the products being processed;
     this uses no labels.
+
+    scope (for the ablation study): which model words frequency selection may
+    remove: "both" (default), only "title" model words, or only "values"
+    (the numbers from the key-value pairs).
     """
     titles = [clean(p.title) for p in products]
     values = [[clean(v) for v in p.features.values()] for p in products]
@@ -64,16 +68,22 @@ def binary_vectors(products, max_share=None):
         columns.append(col)
     if max_share is None:
         return columns, len(rows)
-    return select_frequent(columns, len(rows), max_share)
+    # Rows 0 .. len(vocab_title) - 1 are title model words, the rest values.
+    n_title = len(vocab_title)
+    eligible = {"both": range(len(rows)), "title": range(n_title),
+                "values": range(n_title, len(rows))}[scope]
+    return select_frequent(columns, len(rows), max_share, set(eligible))
 
 
-def select_frequent(columns, n_rows, max_share):
-    """Remove rows present in more than max_share of the columns; renumber."""
+def select_frequent(columns, n_rows, max_share, eligible=None):
+    """Remove rows present in more than max_share of the columns (only rows in
+    eligible, if given); renumber the remaining rows."""
     counts = [0] * n_rows
     for col in columns:
         for r in col:
             counts[r] += 1
     limit = max_share * len(columns)
-    keep = [r for r in range(n_rows) if counts[r] <= limit]
+    keep = [r for r in range(n_rows)
+            if counts[r] <= limit or (eligible is not None and r not in eligible)]
     new_id = {r: k for k, r in enumerate(keep)}
     return [{new_id[r] for r in col if r in new_id} for col in columns], len(keep)
