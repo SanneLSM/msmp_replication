@@ -1,0 +1,20 @@
+% Figures for the paper (requires \usepackage{graphicx}).
+% Use figure1.pdf for the full x-axis (0-1, as in MSMP+) or figure1_zoom.pdf (0-0.25).
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figure1_zoom.pdf}
+\caption{F1, pair completeness, pair quality and F1* against the fraction of comparisons
+(test sets; F1 averaged over 10 bootstraps, the other measures over 100). Each point is one
+LSH threshold. Colour shows the representation (blue: MSMP+, orange: frequency selection),
+line style the additions (solid: without, dashed: with). With frequency selection, only about
+2\% of all pairs share any feature, so these curves end at about 2\% of the comparisons.}
+\label{fig:results}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.6\textwidth]{figure2.pdf}
+\caption{Ablation: pair completeness when frequent features (cut-off 0.02) are removed from
+no features, title model words only, value numbers only, or both (LSH only, 100 bootstraps).}
+\label{fig:ablation}
+\end{figure}

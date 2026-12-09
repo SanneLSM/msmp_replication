@@ -90,6 +90,10 @@ Best F1 per experiment (test sets, average of 10 bootstraps):
 | C (grid to 0.02) | 0.02 | 0.566 | 1.9% |
 | D (grid to 0.02) | 0.02 | 0.506 | 2.0% |
 
+Figures and tables for the paper: `python make_figures.py` (folder `paper`; uses
+`results`, `results_B`, `results_C2`, `results_D2` and the ablation folders; for the grid up
+to 0.05: `python make_figures.py --C results_C --D results_D --output paper_grid005`).
+
 ## Code structure
 
 | File | Contents | Source |
@@ -103,6 +107,7 @@ Best F1 per experiment (test sets, average of 10 bootstraps):
 | `experiment.py` | bootstraps, grid search, evaluation, CSV files, graphs | assignment; MSMP+ Sect. 4 |
 | `estimate_runtime.py` | times a small part of the experiment and extrapolates the total | |
 | `compare.py` | graphs and table comparing several finished runs | |
+| `make_figures.py` | figures and LaTeX tables for the paper (folder `paper`) | |
 | `sensitivity.py` | compares alternatives for unspecified details on training data | |
 | `test_replication.py` | unit tests | |
 
