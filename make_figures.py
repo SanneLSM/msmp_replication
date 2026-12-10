@@ -1,21 +1,24 @@
 """Figures and LaTeX tables for the paper, made directly from the result folders.
 
 Usage:
-    python make_figures.py                       # main results with the grid extended to 0.02
-    python make_figures.py --C results_C --D results_D --output paper_grid005
+    python make_figures.py                       # main results: cut-off grid up to 0.05
+    python make_figures.py --C results_D2 --D results_C2 --zoom 0.02 --cutoff 0.02 \
+        --ablation results_B ablation_title ablation_values ablation_both --output paper_grid002
 
 Output (folder 'paper' by default):
-    figure1.pdf / .png        four panels (F1, PC, PQ, F1*) against the fraction of
-                              comparisons, linear axes, methods A-D
-    figure1_zoom.pdf / .png   the same, with the x-axis limited to 0-0.25 (still linear)
-    figure2.pdf / .png        ablation: pair completeness when frequent features are
+    figure1.pdf / .png        the four graphs (F1, PC, PQ, F1*) against the fraction of
+                              comparisons, full 0-1 axis as in MSMP+; methods A-D
+    figure2.pdf / .png        the same four graphs zoomed in: horizontal axis 0-0.05
+                              (change with --zoom)
+    figure3.pdf / .png        ablation: pair completeness when frequent features are
                               removed from titles only, values only, or both
     tables.tex                Table 1 (main results), Table 2a (ablation) and
                               Table 2b (cut-off), LaTeX with booktabs
     tables.md                 the same tables in Markdown (e.g. to paste into Word)
     figures.tex               LaTeX code to include the figures, with draft captions
 
-The figure is sized for the LNCS text width (12.2 cm). Colour shows the representation
+Figures 1 and 2 are drawn wide (6.6 in) and scaled down to the LNCS text width
+(12.2 cm) in LaTeX; the fonts are set larger to make up for this. Colour shows the representation
 (blue: MSMP+, orange: frequency selection), line style the additions (solid: without,
 dashed: with); every method also has its own marker, so the lines can be told apart in
 black and white.
@@ -30,22 +33,22 @@ from compare import fc_at_pc
 
 # The four methods form a 2 x 2 design, and the encoding follows it:
 #   colour      = representation: blue = MSMP+ (A, B), orange = frequency selection (C, D)
-#   line/marker = additions: solid = without (A, D), dashed = with (B, C)
+#   line/marker = additions: solid = without (A, C), dashed = with (B, D)
 # Two colours that stay distinct for colour-blind readers and in print (checked
 # with a palette validator); markers and line styles keep all four lines apart.
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 STYLE = {
     "A": dict(color=BLUE, marker="o", linestyle="-"),
     "B": dict(color=BLUE, marker="s", linestyle="--"),
-    "C": dict(color=ORANGE, marker="^", linestyle="--"),
-    "D": dict(color=ORANGE, marker="D", linestyle="-"),
+    "C": dict(color=ORANGE, marker="D", linestyle="-"),
+    "D": dict(color=ORANGE, marker="^", linestyle="--"),
 }
-LEGEND_ORDER = "ABDC"   # two legend columns: MSMP+ | frequency selection
+LEGEND_ORDER = "ABCD"   # two legend columns: MSMP+ | frequency selection
 NAMES = {
     "A": "A: MSMP+ (replication)",
     "B": "B: A + additions",
-    "C": "C: B + frequency selection",
-    "D": "D: A + frequency selection",
+    "C": "C: A + frequency selection",
+    "D": "D: B + frequency selection",
 }
 
 
@@ -74,43 +77,66 @@ def setup_matplotlib():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     plt.rcParams.update({
-        "font.size": 8, "axes.labelsize": 8, "xtick.labelsize": 7, "ytick.labelsize": 7,
-        "legend.fontsize": 7, "axes.linewidth": 0.6, "lines.linewidth": 1.2,
-        "lines.markersize": 3.5, "axes.grid": True, "grid.color": "#e6e6e6",
+        "font.size": 10, "axes.labelsize": 10, "xtick.labelsize": 9, "ytick.labelsize": 9,
+        "legend.fontsize": 9, "axes.linewidth": 0.7, "lines.linewidth": 1.3,
+        "lines.markersize": 3, "axes.grid": True, "grid.color": "#e6e6e6",
         "grid.linewidth": 0.5, "axes.axisbelow": True, "pdf.fonttype": 42,
     })
     return plt
 
 
-def figure_main(plt, runs, out, name, xmax=None):
-    panels = [("f1", "F1"), ("pair_completeness", "Pair completeness"),
-              ("pair_quality", "Pair quality"), ("f1_star", "F1*")]
-    fig, axes = plt.subplots(2, 2, figsize=(4.8, 4.0))
-    for ax, (key, label) in zip(axes.flat, panels):
+def _legend(fig, axes):
+    handles, labels = axes[0].get_legend_handles_labels()
+    if len(handles) > 4:   # reference line: centred on its own last row
+        fig.legend(handles[:4], labels[:4], loc="upper center", ncol=2, frameon=False,
+                   bbox_to_anchor=(0.5, 1.0))
+        fig.legend(handles[4:], labels[4:], loc="upper center", frameon=False,
+                   bbox_to_anchor=(0.5, 0.875))
+    else:
+        fig.legend(handles, labels, loc="upper center", ncol=2, frameon=False,
+                   bbox_to_anchor=(0.5, 1.0))
+
+
+PANELS = [("f1", "F1"), ("pair_completeness", "Pair completeness"),
+          ("pair_quality", "Pair quality"), ("f1_star", "F1*")]
+
+
+def figure_main(plt, runs, out, name, xmax=1.0, pq_max=None):
+    """The four graphs (F1, PC, PQ, F1*) against the fraction of comparisons for methods
+    A-D, on a 2 x 2 grid of wide panels with small markers. xmax=1 gives the full axis
+    as in the MSMP+ paper (hollow markers at 1 in the F1 panel: MSM on all pairs);
+    a small xmax gives the zoomed figure, where frequency selection (C, D) does all
+    its work. pq_max limits the vertical axis of the pair-quality panel, so that its
+    low values are readable (the few higher values at the far left are cut off)."""
+    zoomed = xmax < 1
+    fig, axes = plt.subplots(2, 2, figsize=(6.6, 4.6))
+    for ax, (key, label) in zip(axes.flat, PANELS):
         for m in LEGEND_ORDER:
             msm, lsh = runs[m]
             x, y = curve(msm if key == "f1" else lsh, key)
-            ax.plot(x, y, label=NAMES[m], markerfacecolor="white",
-                    markeredgewidth=0.9, **STYLE[m])
-            if key == "f1" and xmax is None:
-                # MSM on all pairs (no LSH): hollow marker at fraction 1
-                ax.plot([1.0], [all_pairs(msm)["f1"]], marker=STYLE[m]["marker"],
-                        color=STYLE[m]["color"], markerfacecolor="none",
-                        markersize=6, markeredgewidth=1.0, linestyle="none")
-        ax.set_xlim(0, xmax if xmax else 1.02)
+            ax.plot(x, y, label=NAMES[m], markerfacecolor="white", markeredgewidth=0.7,
+                    **STYLE[m])
+        if key == "f1" and not zoomed:
+            for m in LEGEND_ORDER:
+                ax.plot([1.0], [all_pairs(runs[m][0])["f1"]], marker=STYLE[m]["marker"],
+                        color=STYLE[m]["color"], markerfacecolor="none", markersize=4,
+                        markeredgewidth=0.8, linestyle="none")
+        ax.set_xlim(0, xmax * 1.02)
         ax.set_ylim(bottom=0)
+        if key == "pair_quality" and pq_max:
+            ax.set_ylim(0, pq_max)
+        if zoomed:
+            ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:g}"))
         ax.set_xlabel("Fraction of comparisons")
         ax.set_ylabel(label)
-    handles, labels = axes.flat[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=2, frameon=False,
-               bbox_to_anchor=(0.5, 1.0))
-    fig.tight_layout(rect=(0, 0, 1, 0.9))
+    _legend(fig, list(axes.flat))
+    fig.tight_layout(rect=(0, 0, 1, 0.92), h_pad=1.0, w_pad=0.8)
     fig.savefig(out / f"{name}.pdf")
     fig.savefig(out / f"{name}.png", dpi=300)
     plt.close(fig)
 
 
-def figure_ablation(plt, ablation, out):
+def figure_ablation(plt, ablation, out, name):
     fig, ax = plt.subplots(figsize=(3.3, 2.4))
     # "none" is the MSMP+ representation (blue) and "both" is frequency selection
     # (orange), as in figure 1; the two partial variants share a third colour and
@@ -128,8 +154,8 @@ def figure_ablation(plt, ablation, out):
     ax.set_ylabel("Pair completeness")
     ax.legend(frameon=False, loc="lower right")
     fig.tight_layout()
-    fig.savefig(out / "figure2.pdf")
-    fig.savefig(out / "figure2.png", dpi=300)
+    fig.savefig(out / f"{name}.pdf")
+    fig.savefig(out / f"{name}.png", dpi=300)
     plt.close(fig)
 
 
@@ -197,7 +223,7 @@ def tables(runs, ablation, cutoff_rows, out):
             cells.append((c, b["f1"], b["fraction_comparisons"]))
         head = " & ".join("1 (none)" if c == 1 else f"{c:g}" for c, _, _ in cells)
         tex += [r"\begin{table}[t]", r"\centering",
-                r"\caption{Effect of the frequency cut-off $\tau$ (method C): best F1 on the "
+                r"\caption{Effect of the frequency cut-off $\tau$ (method D): best F1 on the "
                 r"test sets for each fixed cut-off and the fraction of comparisons at which "
                 r"it is reached.}",
                 r"\label{tab:cutoff}", r"\setlength{\tabcolsep}{4pt}",
@@ -223,12 +249,22 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--A", default="results")
     parser.add_argument("--B", default="results_B")
-    parser.add_argument("--C", default="results_C2")
-    parser.add_argument("--D", default="results_D2")
+    # C = A + frequency selection, D = B + frequency selection. The folder names
+    # predate this naming: results_D holds C and results_C holds D (see README).
+    parser.add_argument("--C", default="results_D", help="A + frequency selection")
+    parser.add_argument("--D", default="results_C", help="B + frequency selection")
     parser.add_argument("--ablation", nargs=4, metavar="FOLDER",
-                        default=["results_B", "ablation_title", "ablation_values", "ablation_both"],
+                        default=["results_B", "ablation005_title", "ablation005_values",
+                                 "ablation005_both"],
                         help="none, titles only, values only, both")
+    parser.add_argument("--cutoff", type=float, default=0.05,
+                        help="lowest cut-off in the grid of C and D and the cut-off of the "
+                             "ablation runs (only used in the captions)")
     parser.add_argument("--output", default="paper")
+    parser.add_argument("--pq-max", type=float, default=0.1,
+                        help="top of the vertical axis of the pair-quality panels (0: automatic)")
+    parser.add_argument("--zoom", type=float, default=0.05,
+                        help="right end of the horizontal axis of the zoomed figure 2")
     args = parser.parse_args()
     out = Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
@@ -247,36 +283,51 @@ def main():
     if len(ablation) < 4:
         print("ablation folders not (all) found: figure 2 and table 2a are skipped")
         ablation = {}
-    cutoff_file = Path(args.C) / "summary_by_cutoff.csv"
+    cutoff_file = Path(args.D) / "summary_by_cutoff.csv"
     cutoff_rows = read(cutoff_file) if cutoff_file.exists() else []
 
     plt = setup_matplotlib()
-    figure_main(plt, runs, out, "figure1")
-    figure_main(plt, runs, out, "figure1_zoom", xmax=0.25)
+    figure_main(plt, runs, out, "figure1", pq_max=args.pq_max)
+    figure_main(plt, runs, out, "figure2", xmax=args.zoom, pq_max=args.pq_max)
     if ablation:
-        figure_ablation(plt, ablation, out)
+        figure_ablation(plt, ablation, out, "figure3")
     tables(runs, ablation, cutoff_rows, out)
-    (out / "figures.tex").write_text(r"""% Figures for the paper (requires \usepackage{graphicx}).
-% Use figure1.pdf for the full x-axis (0-1, as in MSMP+) or figure1_zoom.pdf (0-0.25).
+    end = max(r["fraction_comparisons"] for r in runs["D"][1] if r["method"] == "MSMP+")
+    captions = r"""% Figures for the paper (requires \usepackage{graphicx}).
 \begin{figure}[t]
 \centering
-\includegraphics[width=\textwidth]{figure1_zoom.pdf}
+\includegraphics[width=\textwidth]{figure1.pdf}
 \caption{F1, pair completeness, pair quality and F1* against the fraction of comparisons
 (test sets; F1 averaged over 10 bootstraps, the other measures over 100). Each point is one
 LSH threshold. Colour shows the representation (blue: MSMP+, orange: frequency selection),
-line style the additions (solid: without, dashed: with). With frequency selection, only about
-2\% of all pairs share any feature, so these curves end at about 2\% of the comparisons.}
+line style the additions (solid: without, dashed: with). Hollow markers at 1: MSM on all
+pairs. The pair-quality axis is cut off at @PQ@; only a few points at the far left (the
+strictest thresholds, which find very few pairs) lie above it. With frequency selection, only about @END@\% of all pairs share any feature, so these
+curves end at about @END@\% of the comparisons; Fig.~\ref{fig:zoom} shows this region.}
 \label{fig:results}
 \end{figure}
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.6\textwidth]{figure2.pdf}
-\caption{Ablation: pair completeness when frequent features (cut-off 0.02) are removed from
+\includegraphics[width=\textwidth]{figure2.pdf}
+\caption{As Fig.~\ref{fig:results}, with the fraction of comparisons restricted to 0--@ZOOM@.
+Curves of A and B, and of C and D, almost coincide except for F1: the additions mainly
+affect MSM, not LSH.}
+\label{fig:zoom}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.6\textwidth]{figure3.pdf}
+\caption{Ablation: pair completeness when frequent features (cut-off @CUT@) are removed from
 no features, title model words only, value numbers only, or both (LSH only, 100 bootstraps).}
 \label{fig:ablation}
 \end{figure}
-""", encoding="utf8")
+"""
+    captions = (captions.replace("@END@", f"{100 * end:.1f}")
+                .replace("@ZOOM@", f"{args.zoom:g}").replace("@CUT@", f"{args.cutoff:g}")
+                .replace("@PQ@", f"{args.pq_max:g}"))
+    (out / "figures.tex").write_text(captions, encoding="utf8")
     print(f"written to {out}/: " + ", ".join(sorted(p.name for p in out.iterdir())))
 
 

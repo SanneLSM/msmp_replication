@@ -54,16 +54,21 @@ All results in this repository were produced with the commands below (seed 2026,
 |---|---|---|
 | `results` | **A**: replication of MSMP+ | (no options) |
 | `results_B` | **B**: A + diagonal cleaning + strict conflict rule | `--clean-diagonal --strict-conflicts` |
-| `results_C` | **C**: B + frequency selection, cut-off grid up to 0.05 | B + `--max-feature-share 1 0.5 0.3 0.2 0.1 0.05` |
-| `results_D` | **D**: A + frequency selection, cut-off grid up to 0.05 | `--max-feature-share 1 0.5 0.3 0.2 0.1 0.05` |
-| `results_C2` | **C** with the cut-off grid extended to 0.02 | B + `--max-feature-share 1 0.5 0.3 0.2 0.1 0.05 0.03 0.02` |
-| `results_D2` | **D** with the cut-off grid extended to 0.02 | `--max-feature-share 1 0.5 0.3 0.2 0.1 0.05 0.03 0.02` |
+| `results_D` | **C**: A + frequency selection, cut-off grid up to 0.05 | `--max-feature-share 1 0.5 0.3 0.2 0.1 0.05` |
+| `results_C` | **D**: B + frequency selection, cut-off grid up to 0.05 | B + `--max-feature-share 1 0.5 0.3 0.2 0.1 0.05` |
+| `results_D2` | **C** with the cut-off grid extended to 0.02 | `--max-feature-share 1 0.5 0.3 0.2 0.1 0.05 0.03 0.02` |
+| `results_C2` | **D** with the cut-off grid extended to 0.02 | B + `--max-feature-share 1 0.5 0.3 0.2 0.1 0.05 0.03 0.02` |
+
+Note on names: in the paper, C is A + frequency selection and D is B + frequency selection.
+The folders were named before this choice, so `results_D` holds C and `results_C` holds D
+(the same for `results_D2` and `results_C2`). `make_figures.py` uses the paper's names.
 | `ablation_title`, `ablation_values`, `ablation_both` | ablation, LSH only: frequency selection (cut-off 0.02) on title model words only, value numbers only, or both | `--lsh-only --clean-diagonal --max-feature-share 0.02 --feature-scope title` (or `values`, `both`) |
+| `ablation005_title`, `ablation005_values`, `ablation005_both` | the same ablation with cut-off 0.05 (used in the paper) | `--lsh-only --clean-diagonal --max-feature-share 0.05 --feature-scope title` (or `values`, `both`) |
 
 Each result folder contains `summary.csv` (MSM part: averages and standard deviations per
 threshold), `bootstrap_results.csv` (every bootstrap, with the tuned parameters),
 `lsh_summary.csv` and `lsh_bootstrap_results.csv` (LSH measures over 100 bootstraps) and the
-graphs of that run. C and D also contain `summary_by_cutoff.csv` and
+graphs of that run. The C and D folders also contain `summary_by_cutoff.csv` and
 `bootstrap_results_by_cutoff.csv`: the test results of every fixed cut-off (sensitivity
 analysis). Ablation folders contain only the LSH measures.
 
@@ -85,14 +90,20 @@ Best F1 per experiment (test sets, average of 10 bootstraps):
 |---|---|---|---|
 | A | - | 0.346 | 5.9% |
 | B | - | 0.376 | 20.0% |
-| C (grid to 0.05) | 0.05 | 0.490 | 4.5% |
-| D (grid to 0.05) | 0.05 | 0.444 | 4.7% |
-| C (grid to 0.02) | 0.02 | 0.566 | 1.9% |
-| D (grid to 0.02) | 0.02 | 0.506 | 2.0% |
+| C: A + frequency selection (grid to 0.05) | 0.05 | 0.444 | 4.7% |
+| D: B + frequency selection (grid to 0.05) | 0.05 | 0.490 | 4.5% |
+| C: A + frequency selection (grid to 0.02) | 0.02 | 0.506 | 2.0% |
+| D: B + frequency selection (grid to 0.02) | 0.02 | 0.566 | 1.9% |
+
+The paper reports the grid up to 0.05 as the main result. This grid was fixed before the
+results were seen. Lower cut-offs raise F1 further, but the remaining features are then
+increasingly model IDs (at 0.02, 26% of duplicate pairs share only model-ID-like features,
+against 21% at 0.05), so the grid extended to 0.02 is reported as a sensitivity result only.
 
 Figures and tables for the paper: `python make_figures.py` (folder `paper`; uses
-`results`, `results_B`, `results_C2`, `results_D2` and the ablation folders; for the grid up
-to 0.05: `python make_figures.py --C results_C --D results_D --output paper_grid005`).
+`results`, `results_B`, `results_C`, `results_D` and the `ablation005_` folders; for the grid
+extended to 0.02: `python make_figures.py --C results_D2 --D results_C2 --zoom 0.02 --cutoff 0.02
+--ablation results_B ablation_title ablation_values ablation_both --output paper_grid002`).
 
 ## Code structure
 
@@ -269,7 +280,7 @@ parameters.
    distance), as in the original TMWM (Vandic et al. 2012, Alg. 1, line 8). MSM instead
    ignores the title in that case (returns -1). As in TMWM, the cosine check comes first.
 
-## Extension: frequency-based feature selection (curve C)
+## Extension: frequency-based feature selection (curves C and D)
 
 `--max-feature-share` changes the product representation for LSH: model words that occur in
 more than the given share of the products are removed before min-hashing (e.g. `0.2` = in more
@@ -287,7 +298,7 @@ labels.
   often. As a sensitivity analysis, the test results of every fixed cut-off are saved in
   `bootstrap_results_by_cutoff.csv` and `summary_by_cutoff.csv`.
 
-Curve C (on top of curve B):
+Curve D (on top of curve B; folder `results_C`, see the note on names above):
 
 ```
 python experiment.py --clean-diagonal --strict-conflicts --max-feature-share 1 0.5 0.3 0.2 0.1 0.05 --output results_C
@@ -297,11 +308,11 @@ Graphs comparing several runs (and a table of the fraction of comparisons needed
 pair completeness):
 
 ```
-python compare.py results results_B results_C --labels "A: MSMP+ (replication)" "B: A + additions" "C: B + frequency selection" --output comparison
+python compare.py results results_B results_C --labels "A: MSMP+ (replication)" "B: A + additions" "D: B + frequency selection" --output comparison
 ```
 
 Results (seed 2026, reduced grid; F1 over 10 bootstraps, PC over 100): the training sets chose
-the cut-off 0.05 in all 10 bootstraps. C reaches F1 = 0.490 at 4.5% of the comparisons
+the cut-off 0.05 in all 10 bootstraps. D reaches F1 = 0.490 at 4.5% of the comparisons
 (B: 0.376 at 20%, 0.370 at 6.6%), and needs 2.5% of the comparisons for a pair completeness
 of 0.8 (A and B: 13.9%).
 
