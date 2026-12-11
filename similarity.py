@@ -5,8 +5,8 @@ Implements the Multi-component Similarity Method (MSM)
 Product similarity (hSim) combines three components:
 1. avgSim: Weighted q-gram similarity (q = 3) of values with matching
    keys, where keys match if their similarity exceeds gamma.
-2. mwPerc: Proportion of matching model words in values of unmatched
-   key-value pairs (De Bakker et al., 2013).
+2. mwPerc: Proportion of matching model words in the values of
+   unmatched key-value pairs.
 3. titleSim: Title similarity based on the adapted Title Model Words
    Method (TMWM, Vandic et al., 2012).
 
