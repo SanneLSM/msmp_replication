@@ -96,9 +96,9 @@ Best F1 per experiment (test sets, average of 10 bootstraps):
 | D: B + frequency selection (grid to 0.02) | 0.02 | 0.566 | 1.9% |
 
 The paper reports the grid up to 0.05 as the main result. This grid was fixed before the
-results were seen. Lower cut-offs raise F1 further, but the remaining features are then
-increasingly model IDs (at 0.02, 26% of duplicate pairs share only model-ID-like features,
-against 21% at 0.05), so the grid extended to 0.02 is reported as a sensitivity result only.
+results were seen. Lower cut-offs raise F1 further, but may increase reliance on rare
+model words resembling product codes. The grid extended to 0.02 is reported as a
+sensitivity result only.
 
 Figures and tables for the paper: `python make_figures.py` (folder `paper`; uses
 `results`, `results_B`, `results_C`, `results_D` and the `ablation005_` folders; for the grid
@@ -333,11 +333,9 @@ curves cross.
 title model words or to the numbers from the key-value pairs. Removing frequent features from
 both is clearly best; removing them from titles only is worse than no selection.
 
-Note on strict cut-offs: the stricter the cut-off, the more LSH relies on rare model words,
-which are often (parts of) product codes. With cut-off 0.02, about a quarter of the duplicate
-pairs (training set of bootstrap 1) share no remaining feature other than a model-ID-like
-word. The method does not treat model IDs specially (they are kept only because they are rare),
-but this should be taken into account when interpreting results at strict cut-offs.
+Note on strict cut-offs: lower cut-offs may increase reliance on rare model words,
+including (parts of) product codes. The method does not treat model IDs specially.
+This potential limitation should be considered when interpreting results at strict cut-offs.
 
 `--lsh-only` skips the MSM part and only computes the LSH measures (about a minute); useful to
 screen ideas, but final results always come from full runs.
