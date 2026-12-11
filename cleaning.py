@@ -1,14 +1,17 @@
-"""Data cleaning of MSMP+ (Hartveld et al., 2018, Sect. 3.1, Table 1).
-
+# Data cleaning of MSMP+
+"""
 Three steps: (1) map the different representations of the units inch and
 hertz to one form, (2) lower-case everything, (3) remove spaces and
 non-alphanumeric characters in front of the unit, e.g. '23 Inch' -> '23inch'.
 """
+
 import re
 
-# Representations from Table 1: 'Inch', 'inches', '"', '-inch', ' inch', 'inch'.
-# Step 3 removes "all spaces and non-alphanumeric tokens in front of the
-# units", hence [^a-z0-9]* between the number and the unit.
+# Normalize different representations of inches and hertz to 'inch' and 'hz', respectively, 
+# following Table 1 in Hartveld et al. (2018). Remove spaces and non-alphanumeric characters 
+# between the number and the unit using [^a-z0-9]*. Examples: '23 Inch' becomes '23inch' and 
+# '60 Hertz' becomes '60hz'.
+
 _INCH = re.compile(r'(?<=\d)[^a-z0-9]*(?:inches\b|inch\b|"|”|″)')
 # 'Hertz', 'hertz', 'Hz', 'HZ', ' hz', '-hz', 'hz'
 _HERTZ = re.compile(r'(?<=\d)[^a-z0-9]*(?:hertz\b|hz\b)')
@@ -21,13 +24,16 @@ def clean(text):
     return s
 
 
-# --------------------------------------------------------------------------
-# Addition 1 (not in the papers; used for curve B, off by default):
-# remove the measured screen diagonal that some shops add to the size class,
-# e.g. '29" Class 2812" Diag.' -> '29" Class', '(69.5" Diagonal)' -> ''.
+
+# Addition 1 (off by default)
+
+# Removes the measured screen diagonal that some shops add to the size class
+
 # The phrase is a number, an optional inch mark, optionally 'measured', and
 # 'diag' / 'diag.' / 'diagonal' / 'diagonally', optionally followed by 'size',
-# optionally in parentheses. It is applied to the raw titles, before clean().
+# optionally in parentheses. It is applied to the original product titles, 
+# before clean().
+
 _DIAGONAL = re.compile(
     r"\(?\s*\d+(?:\.\d+)?\s*(?:\"|”|″|'|-?\s*inch(?:es)?)?\s*"
     r"(?:measured\s+)?diag(?:onal(?:ly)?)?\.?(?:\s+size)?\s*\)?",
