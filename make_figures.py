@@ -75,7 +75,7 @@ def setup_matplotlib():
 
 def _legend(fig, axes):
     handles, labels = axes[0].get_legend_handles_labels()
-    if len(handles) > 4:   # reference line: centred on its own last row
+    if len(handles) > 4:   # a fifth (reference) entry, if added, goes centred on its own row
         fig.legend(handles[:4], labels[:4], loc="upper center", ncol=2, frameon=False,
                    bbox_to_anchor=(0.5, 1.0))
         fig.legend(handles[4:], labels[4:], loc="upper center", frameon=False,

@@ -97,9 +97,9 @@ def value_model_words_hsm(value):
 
 # Title Model Words Method (TMWM), adapted for MSM.
 # Fixed parameter values follow Vandic et al. (2012).
-TMWM_COSINE_WEIGHT = 0.10      # beta of Vandic et al. (weight of cosine sim.)
+TMWM_COSINE_WEIGHT = 0.10      # beta of Vandic et al. (weight of cosine similarity)
 TMWM_MODEL_WORD_WEIGHT = 0.40  # delta of Vandic et al.
-APPROX_SAME = 0.50             # normalized Levenshtein distance threshold
+APPROX_SAME = 0.50             # # model words are the same type if the normalized Levenshtein distance of their non-numeric parts is below this
 
 
 def title_words(title):
@@ -157,7 +157,6 @@ def title_similarity(cosine, conflict, final, alpha, beta):
     return np.where(cosine > alpha, 1.0, out)
 
 
-# --------------------------------------------------------------------------
 class PairFeatures:
     """
     Stores precomputed MSM similarity components for each eligible product pair.
@@ -184,7 +183,7 @@ class PairFeatures:
         self.index = {pair: k for k, pair in enumerate(pairs)}
         self.pairs = pairs
 
-        # Key-value pairs as integer ids of distinct cleaned keys/values.
+        # Key-value pairs as integer ids: keys are cleaned with msm_text, values are stored raw and cleaned below
         key_ids, val_ids = {}, {}
         kv = []
         for p in products:

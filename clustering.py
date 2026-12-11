@@ -14,7 +14,10 @@ from collections import Counter
 import numpy as np
 
 
-"""Run clustering once for all epsilon thresholds.
+
+
+def cluster_sweep(edges, dists, epsilons, labels=None):
+    """Run clustering once for all epsilon thresholds.
 
     edges: Candidate product pairs.
     dists: Corresponding dissimilarities.
@@ -24,9 +27,7 @@ import numpy as np
     Returns predicted pair and true positive counts per epsilon if
     labels are provided, otherwise returns predicted pair sets.
     """
-
-def cluster_sweep(edges, dists, epsilons, labels=None):
-
+    
     finite = {e for e, d in zip(edges, dists) if np.isfinite(d)}
     order = np.argsort(dists, kind="stable")
     owner, members, counts = {}, {}, {}
