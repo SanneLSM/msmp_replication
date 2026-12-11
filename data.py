@@ -2,8 +2,8 @@
 Loads the TV product descriptions and identifies actual duplicate
 pairs based on matching model IDs.
 
-Model IDs are used exclusively for evaluation. Neither model IDs nor
-product URLs are used by the duplicate detection method.
+Model IDs are used exclusively for parameter optimisation and performance evaluation. 
+Neither model IDs nor product URLs are used by the duplicate detection method.
 """
 import json
 import zipfile

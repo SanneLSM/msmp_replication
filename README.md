@@ -6,7 +6,7 @@ Individual assignment for Text Mining and Recommender Systems, Erasmus Universit
 
 This project replicates the Multi-component Similarity Method with Preselection+ (MSMP+) of Hartveld et al. (2018) and investigates whether frequency-based feature selection reduces candidate comparisons while maintaining or improving duplicate detection performance. MSMP+ uses min-hashing and locality-sensitive hashing (LSH) to identify candidate duplicate pairs, reducing the number of comparisons required by MSM. Based on the resulting product similarities, adapted hierarchical single-linkage clustering groups product descriptions referring to the same underlying product.
 
-The proposed extension removes model words from the binary product representation prior to min-hashing if their relative frequency exceeds a specified threshold.Two additional modifications are evaluated, namely removing measured screen diagonals from product titles when specified alongside advertised screen sizes, and a stricter rule for conflicting title model words.
+The proposed extension removes model words from the binary product representation prior to min-hashing if their relative frequency exceeds a specified threshold. Two additional modifications are evaluated, namely removing measured screen diagonals from product titles when specified alongside advertised screen sizes, and a stricter rule for conflicting title model words.
 
 The experiments use 1,624 television descriptions from TheNerds, Best Buy, Newegg and Amazon. Model IDs are used only as duplicate labels for parameter optimisation and evaluation. By default, LSH performance is evaluated across 100 bootstraps and duplicate detection performance across 10 bootstraps, with training and out-of-bag test sets.
 
@@ -51,7 +51,7 @@ Run the following commands from the repository root. The defaults use seed 2026,
 | D | B + frequency-based feature selection | `results_C/` |
 
 
-**Naming note:** Methods C and D correspond to the results folders results_D and results_C, respectively (reversed relative to the paper).The commands below and `make_figures.py` follow the report's method definitions.
+**Naming note:** Methods C and D correspond to the results folders results_D and results_C, respectively (reversed relative to the paper). The commands below and `make_figures.py` follow the report's method definitions.
 
 ```bash
 python experiment.py --output results

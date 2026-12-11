@@ -375,7 +375,7 @@ def main():
     parser.add_argument("--max-feature-share", type=float, nargs="+", default=None,
                         help="extension: remove model words occurring in more than this share "
                              "of the products (e.g. 0.2; 1 = keep all). Several values: the "
-                             "training set chooses per threshold. Default: off (MSMP+)")
+                             "frequency threshold is selected per bootstrap based on training F1. Default: off (MSMP+)")
     parser.add_argument("--stratify", action="store_true",
                         help="keep the ratio of duplicate pairs in training and test set within "
                              "5%% of the full data set")
