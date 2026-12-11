@@ -1,26 +1,23 @@
-"""Replication of MSMP+ (Hartveld et al., 2018): LSH pre-selection + MSM.
+"""
+Runs bootstrap experiments for the MSMP+ replication (Hartveld et al.,
+2018) and the proposed extensions.
 
-Per bootstrap:
-  1. Draw n products with replacement; the unique drawn products are the
-     training set (~63%), the products never drawn are the test set (~37%).
-  2. For each set separately: binary vectors (Alg. 1), min-hash signatures
-     with n = 50% of the number of rows, LSH with (b, r) for threshold t.
-  3. Training set: grid search over (alpha, beta, gamma, mu, epsilon) to
-     maximise F1 of MSM on the LSH candidates.
-  4. Test set: MSM with the best parameters on the test candidates; report
-     PQ, PC, F1* (LSH) and precision, recall, F1 (MSM), and the fraction of
-     comparisons (candidates / all possible pairs).
-Results are averaged over the bootstraps for every threshold t. The same is
-done without LSH (all pairs are candidates), which is the MSM benchmark.
+For each bootstrap:
+1. Sample products with replacement to obtain a training set (~63%)
+   and an out-of-bag test set (~37%).
+2. Construct binary product representations, apply min-hashing and
+   identify candidate duplicate pairs using LSH for each threshold t.
+3. Optimise MSM parameters (alpha, beta, gamma, mu, epsilon) on the
+   training set by maximising F1.
+4. Evaluate LSH and duplicate detection performance on the test set
+   using PQ, PC, F1*, precision, recall, F1 and FC.
 
-As in MSMP+ (Sect. 4), the LSH measures (PQ, PC, F1*) are also computed on
-more bootstraps (default 100) than the MSM part (default 10), because LSH
-alone is cheap. Bootstrap b uses the same draw in both runs, so the MSM
-bootstraps are the first ones of the LSH bootstraps.
+Average results across bootstraps for each LSH threshold and evaluate
+MSM without preselection as a benchmark.
 
-Usage:  python experiment.py                 (10 bootstraps, reduced grid)
-        python experiment.py --grid paper    (full published grid, slow)
-        python experiment.py --smoke         (quick check, ~20 seconds)
+Following Hartveld et al. (2018, Sections 4.3-4.4), use 100 bootstraps
+for LSH evaluation and 10 for duplicate detection by default.
+Both evaluations use the same bootstrap draws.
 """
 import argparse
 import csv
@@ -57,7 +54,7 @@ GRIDS = {
     "smoke": dict(alpha=[.6], beta=[0.], gamma=[.7], mu=[.6], epsilon=[.3, .5, .7]),
 }
 
-# Shared, read-only state for the worker processes (set in main()).
+# Read-only state shared by worker processes, initialised in main().
 STATE = {}
 
 

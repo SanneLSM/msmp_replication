@@ -1,28 +1,21 @@
-"""Figures and LaTeX tables for the paper, made directly from the result folders.
-
-Usage:
-    python make_figures.py                       # main results: cut-off grid up to 0.05
-    python make_figures.py --C results_D2 --D results_C2 --zoom 0.02 --cutoff 0.02 \
-        --ablation results_B ablation_title ablation_values ablation_both --output paper_grid002
-
-Output (folder 'paper' by default):
-    figure1.pdf / .png        the four graphs (F1, PC, PQ, F1*) against the fraction of
-                              comparisons, full 0-1 axis as in MSMP+; methods A-D
-    figure2.pdf / .png        the same four graphs zoomed in: horizontal axis 0-0.05
-                              (change with --zoom)
-    figure3.pdf / .png        ablation: pair completeness when frequent features are
-                              removed from titles only, values only, or both
-    tables.tex                Table 1 (main results), Table 2a (ablation) and
-                              Table 2b (cut-off), LaTeX with booktabs
-    tables.md                 the same tables in Markdown (e.g. to paste into Word)
-    figures.tex               LaTeX code to include the figures, with draft captions
-
-Figures 1 and 2 are drawn wide (6.6 in) and scaled down to the LNCS text width
-(12.2 cm) in LaTeX; the fonts are set larger to make up for this. Colour shows the representation
-(blue: MSMP+, orange: frequency selection), line style the additions (solid: without,
-dashed: with); every method also has its own marker, so the lines can be told apart in
-black and white.
 """
+Generates figures and LaTeX tables from saved experimental results.
+
+Outputs (saved in paper/ by default):
+- figure1: F1, PC, PQ and F1* against FC over the full range [0, 1],
+  following Hartveld et al. (2018).
+- figure2: The same performance curves, zoomed in to FC = 0.05.
+- figure3: Ablation study comparing feature selection on title model
+  words, value model words and both.
+- tables.tex / tables.md: Summary tables in LaTeX and Markdown.
+- figures.tex: LaTeX code for including the figures.
+
+Colours distinguish product representations (blue: MSMP+, orange:
+frequency-based feature selection), while line styles distinguish
+methods without (solid) and with (dashed) the additional modifications.
+Distinct markers ensure readability in black and white.
+"""
+
 import argparse
 import csv
 from pathlib import Path
@@ -31,11 +24,6 @@ import numpy as np
 
 from compare import fc_at_pc
 
-# The four methods form a 2 x 2 design, and the encoding follows it:
-#   colour      = representation: blue = MSMP+ (A, B), orange = frequency selection (C, D)
-#   line/marker = additions: solid = without (A, C), dashed = with (B, D)
-# Two colours that stay distinct for colour-blind readers and in print (checked
-# with a palette validator); markers and line styles keep all four lines apart.
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 STYLE = {
     "A": dict(color=BLUE, marker="o", linestyle="-"),
@@ -102,12 +90,13 @@ PANELS = [("f1", "F1"), ("pair_completeness", "Pair completeness"),
 
 
 def figure_main(plt, runs, out, name, xmax=1.0, pq_max=None):
-    """The four graphs (F1, PC, PQ, F1*) against the fraction of comparisons for methods
-    A-D, on a 2 x 2 grid of wide panels with small markers. xmax=1 gives the full axis
-    as in the MSMP+ paper (hollow markers at 1 in the F1 panel: MSM on all pairs);
-    a small xmax gives the zoomed figure, where frequency selection (C, D) does all
-    its work. pq_max limits the vertical axis of the pair-quality panel, so that its
-    low values are readable (the few higher values at the far left are cut off)."""
+    """
+    Plots the four evaluation measures for Methods A-D in a 2 x 2 grid.
+    xmax sets the upper limit of the FC axis.
+    pq_max limits the PQ axis to improve readability of lower values, potentially excluding higher values.
+    Hollow markers at FC = 1 represent MSM without preselection.
+    """
+
     zoomed = xmax < 1
     fig, axes = plt.subplots(2, 2, figsize=(6.6, 4.6))
     for ax, (key, label) in zip(axes.flat, PANELS):

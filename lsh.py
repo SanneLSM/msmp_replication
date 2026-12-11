@@ -1,20 +1,13 @@
-"""Min-hashing and Locality-Sensitive Hashing, implemented from scratch
-following the pseudo-code of Lecture 4 (slides 37-50).
+"""
+Implements min-hashing and locality-sensitive hashing (LSH) from
+scratch, following Lecture 4 (slides 37-50).
 
-Min-hashing (slide 38):
-    for each row r
-        for each hash function h_i: compute h_i(r)
-        for each column c with a 1 in row r
-            for each hash function h_i
-                if h_i(r) < M(i, c): M(i, c) := h_i(r)
+Reorganises the binary product representations by row and computes
+each hash function once per row to construct the min-hash signatures.
 
-The data is given by column (product -> rows), so it is first re-sorted by
-row (slide 40), and h_i(r) is computed only once per row.
-
-Hash functions h_{a,b}(x) = (a + b x) mod p (Hartveld et al., Eq. 1), with p
-a random prime larger than the number of rows k ("p a random prime number
-(p > k)"). With 1 <= b < p, h maps the k row numbers to k different values,
-so it simulates a random row permutation.
+Uses hash functions h(x) = (a + b*x) mod p, where p is a random prime
+larger than the number of rows, to simulate row permutations
+(Hartveld et al., 2018, Eq. 1).
 """
 from collections import defaultdict
 from itertools import combinations

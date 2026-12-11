@@ -1,15 +1,20 @@
-"""Binary product vectors of MSMP+ (Hartveld et al., 2018, Sect. 3.2, Alg. 1).
-
-* Title model words: regular expression of van Dam et al. (2016).
-* Key-value model words: decimal numbers with an optional alphabetic suffix;
-  the suffix is deleted, so '20.8lbs' and '20.8' both become '20.8'.
-* A product gets a 1 for a title model word if that word is a model word of
-  its title or of one of its values, and a 1 for a value model word if one
-  of its values contains it.
-
-Products are returned as sparse columns (the set of row indices with a 1),
-which is the representation the lecture recommends for sparse matrices.
 """
+Constructs binary product representations following MSMP+
+(Hartveld et al., 2018).
+
+Extracts title model words using the regular expression of Van Dam
+et al. (2016) and value model words by extracting numbers and removing
+alphabetic suffixes.
+
+Title model words are matched against both titles and values, while
+value model words are matched against values only.
+
+Applies frequency-based feature selection by removing model words
+whose relative frequency exceeds the specified threshold.
+
+Returns sparse binary vectors as sets of row indices with a value of 1.
+"""
+
 import re
 
 from cleaning import clean
@@ -29,18 +34,18 @@ def value_model_words(text):
 
 
 def binary_vectors(products, max_share=None, scope="both"):
-    """Algorithm 1. Returns (columns, n_rows): columns[p] = set of row ids.
+    """
+    Constructs binary product representations (Algorithm 1).
 
-    max_share (extension, not in MSMP+; None = off): frequency-based feature
-    selection. Model words that occur in more than this share of the products
-    (e.g. 0.2 = 20%) are removed, because features that almost every TV has
-    (1080p, 16:9, '2', ...) make different products look alike without helping
-    to tell them apart. The share is counted on the products being processed;
-    this uses no labels.
+    max_share: Frequency threshold for model word removal.
+        None disables feature selection. Relative frequencies are
+        computed over the products being processed, without using labels.
 
-    scope (for the ablation study): which model words frequency selection may
-    remove: "both" (default), only "title" model words, or only "values"
-    (the numbers from the key-value pairs).
+    scope: Model words subject to feature selection: "both" (default),
+        "title" or "values".
+
+    Returns (columns, n_rows), where columns[p] contains the row
+    indices of the model words present in product p.
     """
     titles = [clean(p.title) for p in products]
     values = [[clean(v) for v in p.features.values()] for p in products]
@@ -50,7 +55,7 @@ def binary_vectors(products, max_share=None, scope="both"):
     title_mw_in_values = [set().union(*(title_model_words(v) for v in vs)) for vs in values]
     value_mw = [set().union(*(value_model_words(v) for v in vs)) for vs in values]
 
-    # Lines 1-9: the set MW of all model words (title and value ones).
+    # Construct the set MW of all title and value model words.
     vocab_title = set().union(*title_mw)
     vocab_value = set().union(*value_mw)
     rows = {}
@@ -59,8 +64,7 @@ def binary_vectors(products, max_share=None, scope="both"):
     for w in sorted(vocab_value):
         rows[("v", w)] = len(rows)
 
-    # Lines 10-18: b_p[mw] = 1 iff mw_title in title(p) or in values(p),
-    # or mw_value in values(p).
+    # Construct sparse binary product representations.
     columns = []
     for tm, tmv, vm in zip(title_mw, title_mw_in_values, value_mw):
         col = {rows[("t", w)] for w in (tm | tmv) if w in vocab_title}
@@ -68,7 +72,8 @@ def binary_vectors(products, max_share=None, scope="both"):
         columns.append(col)
     if max_share is None:
         return columns, len(rows)
-    # Rows 0 .. len(vocab_title) - 1 are title model words, the rest values.
+    # The first len(vocab_title) rows represent title model words;
+    # the remaining rows represent value model words.
     n_title = len(vocab_title)
     eligible = {"both": range(len(rows)), "title": range(n_title),
                 "values": range(n_title, len(rows))}[scope]

@@ -1,13 +1,12 @@
-"""Estimate the running time of experiment.py on this computer (about 1 minute).
+"""Estimates the total runtime of experiment.py by timing a small
+portion of the computations and extrapolating to the full experiment.
 
-It times the real code on a small part of the work and extrapolates:
-  1. the one-off pair computation (fully for the reduced grid; on a random
-     subset of products for the paper grid, scaled by the number of pairs);
-  2. one bootstrap: for every distinct LSH setting it times a few grid
-     points and multiplies by the number of grid points.
+Estimates the time required for pairwise computations and parameter
+grid evaluation across all bootstraps and LSH settings.
 
-Usage:  python estimate_runtime.py [--bootstraps 10] [--workers N] [--data ...]
+Usage: python estimate_runtime.py [--bootstraps 10] [--workers N] [--data ...]
 """
+
 import argparse
 import os
 import time

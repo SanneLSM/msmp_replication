@@ -1,4 +1,12 @@
-"""Unit tests: python -m unittest -v"""
+"""Unit tests for the MSMP+ replication and proposed extensions.
+
+Tests data cleaning, model word extraction, binary product representations,
+frequency-based feature selection, min-hashing, LSH, MSM similarity,
+clustering and evaluation.
+
+Usage: python -m unittest -v
+"""
+
 import unittest
 from itertools import combinations
 

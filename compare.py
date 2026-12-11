@@ -1,26 +1,15 @@
-"""Draw several finished runs in one graph per measure, for the paper.
+"""Compares experimental runs using PQ, PC, F1* and F1 against the
+fraction of comparisons (FC), following Hartveld et al. (2018).
 
-Usage:
-    python compare.py results results_B results_C --labels "A: MSMP+ (replication)" \
-        "B: A + additions" "C: B + frequency selection" --output comparison
+Reads results from lsh_summary.csv and summary.csv and plots them on
+linear axes by default (--log-x enables a logarithmic x-axis).
+Includes MSM without preselection at FC = 1 in the F1 plot.
 
-The axes are linear, as in the MSMP+ paper; --log-x gives a logarithmic x-axis.
-
-PQ, PC and F1* come from each run's lsh_summary.csv (LSH bootstraps), F1 from
-summary.csv (MSM bootstraps). The F1 graph also shows MSM on all pairs at
-fraction 1. A table with the fraction of comparisons needed to reach a given
-pair completeness is printed and saved (comparison/fc_at_pc.csv), and so is
-the area under each curve (comparison/area_under_curve.csv).
-
-Area under the curve (AUC): the curves of different methods cover different
-ranges of the fraction of comparisons (FC), so the area is computed over the
-range all runs share, from 0 to the smallest of the runs' largest FC, with the
-trapezoidal rule and the point (0, 0) added (no comparisons: nothing found).
-It is reported divided by the width of that range, i.e. as the average height
-of the curve; both on the normal FC axis and on a logarithmic one (from the
-largest of the runs' smallest positive FC), where small fractions count as much
-as large ones. The relative change against the first run is also saved.
+Saves the FC required to achieve specified PC levels, the normalized
+area under each performance curve (AUC)over the shared FC range, and
+relative AUC improvements compared to the first method.
 """
+
 import argparse
 import csv
 from pathlib import Path

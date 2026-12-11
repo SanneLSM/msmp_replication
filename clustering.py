@@ -1,33 +1,32 @@
-"""Adapted hierarchical single-linkage clustering (MSM, Sect. 3.1).
-
-d(Cn, Ck) = min(d(Ci, Ck), d(Cj, Ck)), but infinite if any pair of products
-across the two clusters has an infinite dissimilarity (same shop, different
-brand, or not an LSH candidate). Clusters are merged, closest first, until
-the smallest finite cluster distance exceeds epsilon.
-
-Processing the finite edges in ascending order and merging two clusters when
-none of their cross pairs is infinite gives exactly this clustering
-(Kruskal's view of single linkage; a blocked pair of clusters stays blocked
-because clusters only grow). Since a larger epsilon only continues the same
-sequence of merges, one pass gives the result for every epsilon in a grid
-(the caching idea of the MSM paper, Sect. 4.1).
 """
+Adapted hierarchical single-linkage clustering (Van Bezu et al., 2015,
+Sect. 3.1).
+
+Merge the closest clusters until their distance exceeds epsilon,
+provided no cross-cluster product pair has infinite dissimilarity.
+Evaluate all epsilon values in a single pass.
+
+"""
+
+
 from collections import Counter
 
 import numpy as np
 
 
-def cluster_sweep(edges, dists, epsilons, labels=None):
-    """Run the clustering once and report results for every epsilon.
+"""Run clustering once for all epsilon thresholds.
 
-    edges   : list of (i, j) pairs (all other pairs are infinitely far apart)
-    dists   : array of their dissimilarities; np.inf also counts as infinite
-    epsilons: ascending thresholds
-    labels  : gold labels per product (only used to count true positives)
+    edges: Candidate product pairs.
+    dists: Corresponding dissimilarities.
+    epsilons: Thresholds in ascending order.
+    labels: product model IDs, used for evaluation only.
 
-    Returns a list with, per epsilon, (n_predicted_pairs, n_true_positives)
-    if labels are given, otherwise the predicted pair sets.
+    Returns predicted pair and true positive counts per epsilon if
+    labels are provided, otherwise returns predicted pair sets.
     """
+
+def cluster_sweep(edges, dists, epsilons, labels=None):
+
     finite = {e for e, d in zip(edges, dists) if np.isfinite(d)}
     order = np.argsort(dists, kind="stable")
     owner, members, counts = {}, {}, {}

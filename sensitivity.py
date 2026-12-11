@@ -1,18 +1,20 @@
-"""Sensitivity analysis of details the papers leave unspecified (about 4 minutes).
-
-The replication code itself is not changed: the alternatives are swapped in
-here, one at a time, by replacing the functions concerned in similarity.py
-for the duration of this script. Each variant is scored by the best training
-F1 of MSM on all pairs of the training sets of three bootstraps, with the
-usual parameter grid. No test data is used.
-
-1. mwPerc: 2|X&Y|/(|X|+|Y|) (used), Jaccard |X&Y|/|X|Y|, overlap |X&Y|/min.
-2. Brand: first brand in the title (used), or unknown if a title names several.
-3. theta = m / minFeatures can only matter if it exceeds 1; the script counts
-   how often that happens (capping theta at 1 changes nothing otherwise).
-
-Usage:  python sensitivity.py
 """
+Sensitivity analysis of alternative MSM implementation choices.
+
+Evaluates each alternative separately without modifying similarity.py.
+Performance is measured by the highest training F1 across the parameter
+grid using all product pairs in the training sets of three bootstraps.
+No test data is used.
+
+Evaluates three implementation choices:
+1. mwPerc: Dice coefficient (default), Jaccard similarity or overlap coefficient.
+2. Brand identification: first brand in the title (default) or unknown
+   when multiple brands occur.
+3. Whether theta exceeds 1 and capping it at 1 affects the results.
+
+Usage: python sensitivity.py
+"""
+
 import argparse
 import sys
 from itertools import product

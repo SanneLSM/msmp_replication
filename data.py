@@ -1,7 +1,9 @@
-"""Loading the TV data set and building the gold standard.
+"""
+Loads the TV product descriptions and identifies actual duplicate
+pairs based on matching model IDs.
 
-The modelID is kept *only* as a label (gold standard). It is never passed to
-the duplicate detection method; neither is the product URL.
+Model IDs are used exclusively for evaluation. Neither model IDs nor
+product URLs are used by the duplicate detection method.
 """
 import json
 import zipfile

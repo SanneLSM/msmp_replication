@@ -1,24 +1,22 @@
-"""Multi-component Similarity Method (van Bezu et al., 2015, Algorithm 1).
+"""
+Implements the Multi-component Similarity Method (MSM)
+(Van Bezu et al., 2015, Algorithm 1).
 
-hSim(i, j) combines
-  1. avgSim : q-gram (q = 3) similarity of the values of matching keys,
-              weighted by the key similarity (keys match if keySim > gamma);
-  2. mwPerc : percentage of matching model words in the values of the
-              key-value pairs without a key match (HSM, de Bakker et al. 2013);
-  3. titleSim: the adapted Title Model Words Method (TMWM, Vandic et al.
-              2012), returning 1, a similarity in (beta, 1], or -1.
+Product similarity (hSim) combines three components:
+1. avgSim: Weighted q-gram similarity (q = 3) of values with matching
+   keys, where keys match if their similarity exceeds gamma.
+2. mwPerc: Proportion of matching model words in values of unmatched
+   key-value pairs (De Bakker et al., 2013).
+3. titleSim: Title similarity based on the adapted Title Model Words
+   Method (TMWM, Vandic et al., 2012).
 
-If titleSim = -1:  theta1 = m / minFeatures, theta2 = 1 - theta1
-                   hSim = theta1 * avgSim + theta2 * mwPerc
-otherwise:         theta1 = (1 - mu) * m / minFeatures, theta2 = 1 - mu - theta1
-                   hSim = theta1 * avgSim + theta2 * mwPerc + mu * titleSim
-Dissimilarity = 1 - hSim; infinite for products of the same shop or of
-different brands (and, in MSMP+, for pairs that are not LSH candidates).
+Dissimilarity is defined as 1 - hSim and is infinite for products
+from the same shop, products of different known brands and pairs
+not identified as candidates by LSH when preselection is applied.
 
-Because only the parameters change between grid points, all parameter-free
-parts are computed once for every eligible pair (MSM paper, Sect. 4.1:
-'we calculate the dissimilarities between all possible combinations of
-products of the different Web shops'). No labels are used in this step.
+Parameter-independent similarity components are computed once per
+eligible product pair to avoid repeated computations during parameter
+optimisation. No labels are used in these computations.
 """
 import re
 from collections import Counter
@@ -31,9 +29,9 @@ from rapidfuzz.process import cdist
 from cleaning import clean
 from representation import TITLE_MW
 
-# --------------------------------------------------------------------------
-# Brands: manually created list of television manufacturers (MSM, Sect. 3.2;
-# MSMP+ ref. [15]: Wikipedia, 'List of television manufacturers').
+
+# Manually compiled list of television manufacturers, following
+# Van Bezu et al. (2015) and Hartveld et al. (2018).
 BRANDS = sorted({
     "acer", "affinity", "aiwa", "akai", "apple", "avue", "azend", "bang & olufsen",
     "blaupunkt", "bose", "coby", "compaq", "contex", "craig", "curtis", "daewoo",
@@ -63,7 +61,7 @@ def brand(product):
     return m.group(1) if m else None
 
 
-# --------------------------------------------------------------------------
+
 # Overlapping q-grams (q = 3), padded with q - 1 dummy characters.
 Q = 3
 
@@ -96,16 +94,16 @@ def value_model_words_hsm(value):
     return words
 
 
-# --------------------------------------------------------------------------
-# Title Model Words Method (Vandic et al., 2012, Algorithm 1), adapted by MSM.
-# Fixed internal values of TMWM as published in Vandic et al. (2012).
+
+# Title Model Words Method (TMWM), adapted for MSM.
+# Fixed parameter values follow Vandic et al. (2012).
 TMWM_COSINE_WEIGHT = 0.10      # beta of Vandic et al. (weight of cosine sim.)
 TMWM_MODEL_WORD_WEIGHT = 0.40  # delta of Vandic et al.
 APPROX_SAME = 0.50             # normalized Levenshtein distance threshold
 
 
 def title_words(title):
-    """cleanAndSplit: clean, replace 'and' and '&' by a space, split on space."""
+    """Cleans the text, replaces 'and' and '&' with spaces, and splits it into words."""
     t = re.sub(r"\band\b|&", " ", clean(title))
     return [w for w in t.split() if re.search(r"[a-z0-9]", w)]
 
@@ -115,7 +113,7 @@ def _split_model_word(w):
 
 
 def avg_lv_sim(X, Y):
-    """Eq. 3 of Vandic et al.: length-weighted average Levenshtein similarity."""
+    """Computes the length-weighted average Levenshtein similarity following Vandic et al. (2012)."""
     if not X or not Y:
         return 0.0
     sim = cdist(X, Y, scorer=Levenshtein.normalized_similarity)
@@ -124,7 +122,10 @@ def avg_lv_sim(X, Y):
 
 
 def title_evidence(words_a, words_b):
-    """Parameter-free parts of TMWM: (cosine, conflict, finalNameSim)."""
+    """
+    Computes the parameter-independent components of TMWM:
+    cosine similarity, model word conflicts and final title similarity.
+    """
     A, B = set(words_a), set(words_b)
     cosine = len(A & B) / np.sqrt(len(A) * len(B)) if A and B else 0.0
     mw_a = sorted({m.group(0) for w in A for m in TITLE_MW.finditer(w)})
@@ -158,14 +159,16 @@ def title_similarity(cosine, conflict, final, alpha, beta):
 
 # --------------------------------------------------------------------------
 class PairFeatures:
-    """Parameter-free components of MSM for every eligible pair.
+    """
+    Stores precomputed MSM similarity components for each eligible product pair.
 
-    Attributes (arrays indexed by pair number):
-      cosine, conflict, final : TMWM evidence
-      kvp[gamma]              : theta*avgSim + (1-theta)*mwPerc for each gamma,
-                                i.e. hSim when titleSim = -1. When titleSim is
-                                used, hSim = (1-mu)*kvp + mu*titleSim, which is
-                                algebraically identical to lines 39-41.
+    Attributes (indexed by product pair):
+    cosine, conflict, final: TMWM components.
+    kvp[gamma]: Combined similarity of matching and unmatched key-value
+        pairs for each gamma.
+
+    These components are reused during parameter optimisation to avoid
+    repeated similarity computations.
     """
 
     def __init__(self, products, gammas, progress=False):
